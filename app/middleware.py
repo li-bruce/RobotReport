@@ -27,7 +27,7 @@ class BoundaryMiddleware:
                 else:
                     cookies = SimpleCookie()
                     cookies.load(headers.get('cookie', ''))
-                    token = cookies.get('robort_session')
+                    token = cookies.get(self.passwords.cookie_name if self.passwords else 'robort_session')
                     if not token or self.passwords is None:
                         return await JSONResponse({'detail':'请先登录管理后台'},401)(scope,receive,send)
                     current = self.passwords.session(token.value)

@@ -35,7 +35,11 @@ class DailyPlanning:
         return dict(row) | {'payload': json.loads(row['payload'])}
 
     def begin(self, selection, discipline='doubles', strategy='random', title=None, doubles_category='open', excluded_names=None):
-        if discipline not in ('singles', 'doubles') or strategy not in STRATEGIES.values():
+        from .sport_rules import selection as sport_selection
+        discipline, sport_options, _ = sport_selection(self.ctx.platform_root, discipline)
+        if discipline == 'teams':
+            doubles_category = 'open'
+        if discipline not in ('singles', 'doubles', 'teams') or strategy not in STRATEGIES.values():
             raise ValueError('比赛模式或分配方式无效')
         if title is not None:
             title = str(title).strip()
@@ -47,6 +51,8 @@ class DailyPlanning:
         if existing:
             return self.existing_reply(existing, selection['venue_id'])
         payload = {'session_id': session['id'], 'date': session['date'], 'discipline': discipline, 'doubles_category': doubles_category, 'assignment_strategy': strategy, 'title': title}
+        if discipline == 'teams':
+            payload.update({k:v for k,v in sport_options.items() if k in ('team_size','points','cap','win_by','best_of','deciding_points','deciding_cap')})
         payload['excluded_participant_ids'] = self.exclusions(selection['venue_id'], payload, excluded_names or [])
         with connect(self.ctx.transport_db_path, True) as db:
             db.execute('INSERT OR REPLACE INTO daily_planning VALUES(?,?,?,?,?,?,?,NULL)',
@@ -76,12 +82,17 @@ class DailyPlanning:
             return render(self.ctx,'planning.begin_first')
         self.info(record)  # Recheck current bot/channel scope before mutating.
         payload = record['payload'] | options
+        from .sport_rules import selection as sport_selection
+        mode, resolved, _ = sport_selection(self.ctx.platform_root, payload.get('discipline', 'doubles'), payload)
+        if mode == 'teams':
+            payload.update({k:v for k,v in resolved.items() if k in ('team_size','points','cap','win_by','best_of','deciding_points','deciding_cap')})
+            payload.update(discipline='teams', doubles_category='open')
         if 'excluded_names' in payload:
             payload['excluded_participant_ids'] = self.exclusions(venue_id, payload, payload.pop('excluded_names'))
         if payload.get('discipline') == 'singles':
             payload['doubles_category'] = 'open'
         category(payload)
-        if payload.get('discipline') not in ('singles', 'doubles') or payload.get('assignment_strategy') not in STRATEGIES.values():
+        if payload.get('discipline') not in ('singles', 'doubles', 'teams') or payload.get('assignment_strategy') not in STRATEGIES.values():
             raise ValueError('比赛模式或分配方式无效')
         with connect(self.ctx.transport_db_path, True) as db:
             db.execute("UPDATE daily_planning SET payload=? WHERE chat_id=? AND user_id=? AND venue_id=? AND token=? AND status='ready'",
@@ -105,7 +116,7 @@ class DailyPlanning:
         if not record:
             return render(self.ctx,'planning.expired')
         players, session, formats = self.info(record)
-        mode = CATEGORIES[category(record['payload'])] if record['payload']['discipline'] == 'doubles' else '单打'
+        mode = f"{record['payload'].get('team_size',5)}人组队" if record['payload']['discipline'] == 'teams' else CATEGORIES[category(record['payload'])] if record['payload']['discipline'] == 'doubles' else '单打'
         rows = [[f['name'], ('可组织 · 补入' + str(f.get('substitutes_needed', 0)) + '名替补') if f['available'] and f.get('substitutes_needed') else ('可组织' if f['available'] else f.get('reason', '人数不符合')), f['min_players']] for f in formats if record['payload']['discipline'] in f.get('disciplines', [record['payload']['discipline']])]
         content = (f"# 每日策划 · {mode}\n\n赛事名称：{escape(record['payload'].get('title') or '选择赛制后自动命名')}\n\n{session['date']} {escape(session['name'])} · 场地{venue_id}\n\n"
                 f"当前符合条件：正式 **{len(players)}人** · 替补 **{session['substitute_count']}人**\n\n男 {session['gender_counts']['male']} 人 · 女 {session['gender_counts']['female']} 人 · 性别待补齐 {session['gender_counts']['unknown']} 人；{session['excluded_count']} 人不符合当前类型，原报名保留。\n\n" + table(['赛制', '当前状态', '最低人数'], rows)
@@ -160,7 +171,7 @@ class DailyPlanning:
         try:
             event = self.events.create({'kind': 'daily', 'format': format_id, 'title': record['payload'].get('title') or f"{session['date']} {selected['name']}",
                                         'venue_id': venue_id, 'date': session['date'], 'session_id': session['id'],
-                                        'options': {'discipline': record['payload']['discipline'], 'doubles_category': record['payload'].get('doubles_category', 'open'), 'assignment_strategy': record['payload']['assignment_strategy'], 'planner_token': record['token'], 'excluded_participant_ids': record['payload'].get('excluded_participant_ids', [])}})
+                                        'options': {**{k:v for k,v in record['payload'].items() if k in ('team_size','points','cap','win_by','best_of','deciding_points','deciding_cap')}, 'discipline': record['payload']['discipline'], 'doubles_category': record['payload'].get('doubles_category', 'open'), 'assignment_strategy': record['payload']['assignment_strategy'], 'planner_token': record['token'], 'excluded_participant_ids': record['payload'].get('excluded_participant_ids', [])}})
         except Exception as exc:
             with connect(self.ctx.transport_db_path, True) as db:
                 db.execute("UPDATE daily_planning SET status='ready' WHERE token=?", (record['token'],))

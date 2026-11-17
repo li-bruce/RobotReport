@@ -2,7 +2,7 @@
 
 [English](DEPLOYMENT.md) | 简体中文 · [README](../README.zh-CN.md)
 
-适用于 v2.19。测试与生产使用同一源码版本和 `requirements.lock`；已验证运行环境为 Python 3.10。
+适用于 v1.0。测试与生产使用同一源码版本和 `requirements.lock`；已验证运行环境为 Python 3.10。
 
 ## 配置项
 
@@ -116,3 +116,7 @@ python -m scripts.verify_workspace_migration \
 目标目录必须不存在；多个独立旧业务库需单独制定映射，不会静默合并。`scripts/reset_business_data.py` 是明确的破坏性维护工具，不是部署或升级步骤。
 
 执行 `python -m pytest -q`、前端检查和相关[浏览器测试](../scripts/mobile_browser/README.md)。上线后检查 `/healthz`、管理员登录、两版使用说明、回调验证和受控机器人回复，并核对原有报名及比分保留。
+
+## 多俱乐部升级与备份
+
+[俱乐部说明](CLUBS.zh-CN.md)：原有状态目录成为默认俱乐部，原密码与回调保留。新增俱乐部使用独立子目录和带俱乐部前缀的地址。备份、恢复与迁移必须包含整个状态目录（含 `clubs.sqlite3`、各俱乐部子目录及私有环境文件）。保持单 worker。

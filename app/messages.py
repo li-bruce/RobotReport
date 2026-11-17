@@ -147,9 +147,7 @@ def can_invite(session):
 
 def enrollment_example(ctx, session, venue_id=1):
     from .dialogue import command
-    number = session.get('number')
-    selector = f"{session['date']} 场地{session.get('venue_id') or venue_id} 第{number}场 " if number else ''
-    return command(ctx, selector + '报名')
+    return command(ctx, '报名')
 
 
 def empty_roster(data):

@@ -61,7 +61,7 @@ def describe_step(step):
     elif op == 'CancelRegistration':
         details = ['只取消代报：'+'、'.join(a['guest_names'])+'；保留本人及其他同行' if a.get('guest_names') else '只取消本人，保留所有同行']
     elif op == 'StartDailyPlan':
-        details = [a.get('title') or '每日比赛', '单打' if a['discipline']=='singles' else {'open':'双打','mens':'男双','womens':'女双','mixed':'混双'}[a['doubles_category']], STRATEGY_NAMES[a['assignment_strategy']]]
+        details = [a.get('title') or '每日比赛', '组队' if a['discipline']=='teams' else '单打' if a['discipline']=='singles' else {'open':'双打','mens':'男双','womens':'女双','mixed':'混双'}[a['doubles_category']], STRATEGY_NAMES[a['assignment_strategy']]]
         if a.get('excluded_names'): details.append('不参与：'+'、'.join(a['excluded_names']))
     elif op == 'DailyPlan': details = [FORMAT_NAMES[a['format']]]
     elif op == 'UpdateReminders':

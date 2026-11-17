@@ -13,6 +13,7 @@ from .workspace import initialize_workspace, initialize_transport
 from .bot_capabilities import normalize_capabilities, DEFAULT_CAPABILITIES
 from .registry_schema import GROUP_BINDING_GUARDS
 from . import env_settings
+from .clubs import owned
 
 
 def digest(value):
@@ -545,7 +546,7 @@ class Platform:
                 raise ValueError('变更群ID时请重新填写目标群的发送Webhook和机器人密钥；如仅纠正群ID，可填写原凭据确认')
         channel_id = uuid.uuid4().hex if replacing or not channel_id else channel_id
         secrets_data = {key:record[key] for key in ('webhook_url','robot_key')}
-        with env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
+        with owned(self.root, 'group', record['chat_id'] if record else ''), owned(self.root, 'webhook', digest(record['webhook_url']) if record and record['webhook_url'] else ''), owned(self.root, 'bot', bot_id), env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
             self._live_record(db,bot_id)
             if old:
                 current = db.execute('SELECT * FROM bot_channels WHERE id=?', (old['id'],)).fetchone()
@@ -624,7 +625,7 @@ class Platform:
         secrets_data = {'callback_token':callback}
         if record:
             secrets_data.update({key:record[key] for key in ('webhook_url','robot_key')})
-        with env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
+        with owned(self.root, 'group', record['chat_id'] if record else ''), owned(self.root, 'webhook', digest(record['webhook_url']) if record and record['webhook_url'] else ''), owned(self.root, 'bot', bot_id), env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
             if record and record['webhook_url'] and db.execute("SELECT 1 FROM bot_channels WHERE webhook_url=? AND active=1", (record['webhook_url'],)).fetchone():
                 raise ValueError('该Webhook已用于另一个群通道')
             db.execute('INSERT INTO bots(id,name,active,chat_id,webhook_url,robot_key,callback_hash,legacy,created_at,capabilities) VALUES(?,?,1,?,?,?,?,?,?,?)', (bot_id,name,chat,record['webhook_url'] if record else '',record['robot_key'] if record else '',digest(callback),int(bool(data.get('legacy',False))),stamp(),dumps(capabilities)))

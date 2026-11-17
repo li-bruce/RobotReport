@@ -128,8 +128,8 @@ class AddActivitySlot(ai._VenueIntent):
 
 class PlannedStartDailyPlan(ai.StartDailyPlan):
     """组织比赛：明确填写比赛类型、双打类别和分配策略，不得仅在解释中提及。"""
-    discipline: Literal["doubles", "singles"] = Field(
-        description="必填。单打=singles；双打、男双、女双、混双=doubles。用户未说明时填写doubles。")
+    discipline: Literal["doubles", "singles", "teams"] = Field(
+        description="必填。单打=singles；双打、男双、女双、混双=doubles。通用组队=teams；用户未说明时填写doubles，执行时按俱乐部运动规则校验。")
     doubles_category: Literal["open", "mens", "womens", "mixed"] = Field(
         description="必填。不限双打或单打=open，男双=mens，女双=womens，混双=mixed。明确类别不能省略。")
     assignment_strategy: Literal["random", "seeded", "balanced", "high_low"] = Field(
@@ -279,7 +279,7 @@ def _explicit_plan_options(text: str, starts: list[dict[str, Any]]) -> None:
     if not starts:
         return
     options = {
-        "discipline": {"singles": r"单打", "doubles": r"双打|男双|女双|混双"},
+        "discipline": {"singles": r"单打", "doubles": r"双打|男双|女双|混双", "teams": r"组队"},
         "doubles_category": {"mens": r"男双|男子双打", "womens": r"女双|女子双打", "mixed": r"混双|混合双打"},
         "assignment_strategy": {"high_low": r"高带低", "balanced": r"平均(?:分布|分组|分配)|均衡(?:分组|搭档|分配)",
                                 "seeded": r"种子(?:分布|分组|分配)|种子.{0,5}分散", "random": r"随机(?!打乱)"},

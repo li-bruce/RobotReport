@@ -2,7 +2,7 @@
 const q=s=>document.querySelector(s),escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let member=null,sessions=[],version=0,selected=null,pendingAction=null,bindingTimer=null,mutating=false;
 function message(text,ok=false){q('#status').textContent=text;q('#status').classList.toggle('success',ok);}
-async function api(path,body){const response=await fetch('/member/'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(member?.csrf_token?{'X-CSRF-Token':member.csrf_token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});const result=await response.json();if(!response.ok)throw new Error(result.detail||'操作失败，请重试');return result;}
+async function api(path,body){const response=await fetch((globalThis.GatherClub?globalThis.GatherClub.path('/member/'+path):((globalThis.location?.pathname||'').match(/^\/c\/[a-f0-9]{32}(?=\/|$)/)?.[0]||'')+('/member/'+path)),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(member?.csrf_token?{'X-CSRF-Token':member.csrf_token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});const result=await response.json();if(!response.ok)throw new Error(result.detail||'操作失败，请重试');return result;}
 function actionId(){const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');}
 async function busy(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}finally{button.disabled=false;}}
 function showLogin(){member=null;q('#login-panel').hidden=false;q('#member-panel').hidden=true;}

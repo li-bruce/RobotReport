@@ -267,11 +267,15 @@ def mount_portal(app, platform, clock, root):
     from fastapi import Request
     from fastapi.responses import FileResponse, JSONResponse
     portal=EnrollmentPortal(platform,clock)
-    cookie='gather_member'
+    from .clubs import binding, ClubDirectory
+    club = binding(platform.root)
+    prefix = ClubDirectory.prefix(club[1]) if club else ''
+    cookie='gather_member' + ('_' + club[1] if prefix else '')
+    cookie_path=prefix+'/member'
 
     def origin(request):
         value=request.headers.get('origin')
-        if value and value!=str(request.base_url).rstrip('/'):
+        if value and value!=request.url.scheme+'://'+request.url.netloc:
             raise PermissionError('请求来源无效')
 
     def credentials(request):
@@ -280,7 +284,7 @@ def mount_portal(app, platform, clock, root):
 
     def signed(result, request):
         response=JSONResponse({k:v for k,v in result.items() if k!='token'})
-        response.set_cookie(cookie,result['token'],httponly=True,secure=request.url.scheme=='https',samesite='strict',path='/member',max_age=86400)
+        response.set_cookie(cookie,result['token'],httponly=True,secure=request.url.scheme=='https',samesite='strict',path=cookie_path,max_age=86400)
         return response
 
     @app.get('/enroll')
@@ -304,7 +308,7 @@ def mount_portal(app, platform, clock, root):
     @app.post('/member/logout')
     def logout(request:Request):
         portal.logout(*credentials(request))
-        response=JSONResponse({'ok':True}); response.delete_cookie(cookie,path='/member')
+        response=JSONResponse({'ok':True}); response.delete_cookie(cookie,path=cookie_path)
         return response
 
     @app.post('/member/bot')

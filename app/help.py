@@ -174,6 +174,18 @@ def scoped_help(ctx, member, category=None, clock=None):
     from .time_rules import effective_capabilities
     ctx=replace(ctx,capabilities=effective_capabilities(ctx))
     value=command_help(member,ctx.is_admin,category,ctx.permissions,ctx.capabilities,ctx=ctx)
+    from .clubs import club_info
+    club = club_info(ctx.platform_root)
+    if club['default_sport'] != 'badminton' and 'daily_events' in ctx.capabilities:
+        from .dialogue import command as example
+        if category == '比赛':
+            value = ('# 比赛用法\n\n先发送 ' + example(ctx, '组织比赛') + ' 查看人数与可用形式。\n\n' +
+                     example(ctx, '组队循环赛') + ' · ' + example(ctx, '组队淘汰赛') +
+                     '\n\n按俱乐部规则组队。所有参赛会员可登记每日比赛比分，组织者可修改。\n\n' +
+                     example(ctx, '活动名，第1场21:19') + ' · ' + example(ctx, '活动名，第1场甲方胜') +
+                     '\n\n' + example(ctx, '继续比赛') + ' · ' + example(ctx, '取消活动'))
+        else:
+            value = value.replace('组织比赛 双打', '组织比赛').replace('AI 组织今天的双打积分赛', 'AI 组织今天的组队循环赛')
     if not category:value=qualified_commands(value,ctx)
     from .bot_access import public_summary
     audience=public_summary(ctx)

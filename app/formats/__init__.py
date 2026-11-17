@@ -3,11 +3,14 @@ import importlib
 from ..gender import category, eligible, validate_roster
 FORMAT_IDS = ("round_robin", "five_rotation", "five_team", "single_elimination",
               "double_elimination", "group_knockout", "doubles_rotation", "match_sequence")
+TEAM_FORMAT_IDS = ('team_round_robin', 'team_knockout')
 def get_format(format_id):
-    if format_id not in FORMAT_IDS:
+    if format_id not in FORMAT_IDS + TEAM_FORMAT_IDS:
         raise ValueError("未知赛制，请使用帮助中列出的赛制")
     return importlib.import_module(f"{__name__}.{format_id}")
 def metadata(discipline="doubles", participant_count=None, options=None, substitute_count=0):
+    if discipline == 'teams':
+        return team_metadata(participant_count, options or {}, substitute_count)
     if discipline not in ("singles", "doubles"):
         raise ValueError("比赛类型仅支持单打或双打")
     options = options or {}
@@ -98,6 +101,43 @@ def metadata(discipline="doubles", participant_count=None, options=None, substit
         item["available"], item["reason"] = not bool(reason), reason
         item['selected_count'] = selected_count if not reason else None
         item['substitutes_needed'] = max(0, selected_count - participant_count) if not reason and participant_count is not None else 0
+        result.append(item)
+    return result
+
+
+def team_metadata(count, options, substitute_count=0):
+    size = options.get('team_size', 5)
+    if type(size) is not int or not 1 <= size <= 20:
+        raise ValueError('每队人数须为1–20人')
+    if options.get('doubles_category', 'open') != 'open':
+        raise ValueError('通用组队不使用羽毛球双打类别')
+    result = []
+    for key in TEAM_FORMAT_IDS:
+        item = dict(get_format(key).META)
+        minimum = 2 * size
+        maximum = item['max_players']
+        selected = list(options.get('participants', []))
+        subs = list(options.get('substitutes', []))
+        actual = len(selected) if 'participants' in options else count
+        needed = max(minimum, actual or minimum)
+        needed += (-needed) % size
+        if actual is not None and needed <= (actual + (len(subs) if 'participants' in options else substitute_count)) and needed <= maximum:
+            selected += subs[:max(0, needed - actual)]
+            chosen = needed
+            reason = ''
+        else:
+            chosen = actual
+            reason = '' if actual is None else f'需要至少{minimum}人，且人数为{size}的倍数，当前{actual}人'
+        strategy = options.get('assignment_strategy', 'random')
+        if strategy not in ('random', 'seeded', 'balanced', 'high_low'):
+            reason = '未知分配策略'
+        item.update(discipline='teams', disciplines=['teams'], doubles_category='open', min_players=minimum,
+                    player_step=size, assignment_strategies=['random', 'seeded', 'balanced', 'high_low'],
+                    available=not bool(reason), reason=reason, selected_count=chosen if not reason else None,
+                    substitutes_needed=max(0, (chosen or 0) - (actual or 0)) if not reason else 0)
+        if 'participants' in options:
+            item['selected_ids'] = [p['id'] for p in selected] if not reason else []
+            item['gender_counts'] = {g: sum(p.get('gender', 'unknown') == g for p in selected) for g in ('male', 'female', 'unknown')}
         result.append(item)
     return result
 

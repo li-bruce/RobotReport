@@ -16,10 +16,13 @@ class Tournaments:
         self.engine = TournamentService(ctx.db_path)
 
     def formats(self, discipline='doubles', participant_count=None, options=None, substitute_count=0):
-        return self.engine.formats(discipline, participant_count, options, substitute_count)
+        from .sport_rules import selection
+        discipline, options, allowed = selection(self.ctx.platform_root, discipline, options)
+        rows = self.engine.formats(discipline, participant_count, options, substitute_count)
+        return [r for r in rows if allowed is None or r['id'] in allowed]
 
     def available_formats(self, count, discipline='doubles', options=None, substitute_count=0):
-        return self.engine.available_formats(count, discipline, options, substitute_count)
+        return self.formats(discipline, count, options, substitute_count)
 
     def get(self, event_id, venue_id=None):
         self.members.require_approved()
@@ -130,7 +133,8 @@ class Tournaments:
         from .bot_policy import require_event
         require_event(self.service.scope_context(), {'kind':data.get('kind','daily')})
         actor_profile = self.members.require_approved()
-        data = dict(data)
+        from .sport_rules import prepare
+        data = prepare(self.ctx.platform_root, data)
         venue_id = int(data.get('venue_id', 1))
         data['venue_id'] = venue_id
         self.service.venue(venue_id, True)
@@ -271,6 +275,8 @@ class Tournaments:
             raise ValueError('赛事创建后不可变更所属后台或场地')
         data = dict(data)
         changed_options = data.get('options') or {}
+        if set(changed_options) & {'rule_snapshot', 'rule_id', 'sport_id'}:
+            raise ValueError('赛事运动和规则版本不能直接修改，请另建赛事')
         if 'session_snapshot' in changed_options:
             raise ValueError('赛事场次快照由系统记录，不可手动修改')
         if 'session_id' in changed_options:

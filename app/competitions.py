@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import secrets
 import sqlite3
 from contextlib import closing, contextmanager
@@ -248,7 +249,7 @@ class TournamentService:
             raise ValueError("options 必须为对象")
         allowed = {"scoring_mode", "leader_user_ids", "best_of", "points", "cap", "win_by", "team_size",
                    "advance_per_group", "rounds", "capacity", "relay_segment", "notes", "session_id",
-                   "discipline", "doubles_category", "assignment_strategy", "eligibility", "planner_token", "selected_substitute_names", "organizer_name", "session_snapshot", "reservations", "excluded_participant_ids"}
+                   "discipline", "doubles_category", "assignment_strategy", "eligibility", "planner_token", "selected_substitute_names", "organizer_name", "session_snapshot", "reservations", "excluded_participant_ids", "sport_id", "rule_snapshot", "deciding_points", "deciding_cap"}
         if set(data) - allowed:
             raise ValueError("包含不支持的赛制设置：" + ",".join(sorted(set(data)-allowed)))
         opts = {"scoring_mode": "members", "leader_user_ids": [], "best_of": 1,
@@ -270,13 +271,15 @@ class TournamentService:
             opts.pop('session_snapshot', None)
         if "discipline" not in data and data.get("team_size") == 1:
             opts["discipline"] = "singles"
-        if opts["discipline"] not in ("singles", "doubles"):
+        if opts["discipline"] not in ("singles", "doubles", "teams"):
             raise ValueError("比赛类型仅支持单打或双打")
         doubles_category(opts)
         item = next(item for item in metadata(opts["discipline"], options=opts) if item["id"] == format_id)
         if not item["available"]:
             raise ValueError(item["reason"])
-        expected_size = 5 if format_id == "five_team" else 1 if opts["discipline"] == "singles" else 2
+        if (opts['discipline'] == 'teams') != (format_id in ('team_round_robin', 'team_knockout')):
+            raise ValueError('通用组队请选择组队循环赛或组队淘汰赛')
+        expected_size = opts.get('team_size', 5) if opts['discipline'] == 'teams' else 5 if format_id == "five_team" else 1 if opts["discipline"] == "singles" else 2
         if "team_size" in data and (type(data["team_size"]) is not int or data["team_size"] != expected_size):
             raise ValueError("队伍人数与单打/双打设置不一致")
         opts["team_size"] = expected_size
@@ -314,8 +317,19 @@ class TournamentService:
             raise ValueError("best_of 仅支持1、3、5局")
         if opts["cap"] < opts["points"]:
             raise ValueError("封顶分不能小于目标分")
-        if isinstance(opts["team_size"], bool) or (opts["team_size"] not in (1,2) and not (format_id == "five_team" and opts["team_size"] == 5)):
+        if type(opts["team_size"]) is not int or not 1 <= opts["team_size"] <= 20 or (opts["discipline"] != "teams" and opts["team_size"] not in (1,2) and not (format_id == "five_team" and opts["team_size"] == 5)):
             raise ValueError("该赛制仅支持单打或固定双打")
+        for key in ('deciding_points', 'deciding_cap'):
+            if key in opts:
+                _integer(opts[key], 1, 100 if key == 'deciding_points' else 150, key)
+        if opts.get('deciding_cap', opts['cap']) < opts.get('deciding_points', opts['points']):
+            raise ValueError('决胜局封顶分不能小于目标分')
+        if 'sport_id' in opts and (not isinstance(opts['sport_id'], str) or not re.fullmatch(r'[a-z][a-z0-9_]{1,60}', opts['sport_id'])):
+            raise ValueError('运动分类无效')
+        if 'rule_snapshot' in opts:
+            saved = opts['rule_snapshot']
+            if not isinstance(saved, dict) or set(saved) != {'id', 'version', 'name', 'sport_id', 'settings'} or type(saved['version']) is not int or saved['version'] < 1 or not isinstance(saved['settings'], dict) or len(_dump(saved)) > 8000:
+                raise ValueError('赛事规则快照无效')
         if "rounds" in opts:
             _integer(opts["rounds"], 1, 200, "场数")
         if "session_id" in opts:
@@ -970,20 +984,23 @@ class TournamentService:
             raise ValueError("比分必须为完整的各局比分数组")
         won = [0,0]
         needed = opts["best_of"]//2+1
-        for pair in scores:
+        for index, pair in enumerate(scores):
+            deciding = opts['best_of'] > 1 and index == opts['best_of'] - 1
+            points = opts.get('deciding_points', opts['points']) if deciding else opts['points']
+            cap = opts.get('deciding_cap', opts['cap']) if deciding else opts['cap']
             if max(won) >= needed:
                 raise ValueError("胜负已定后不能添加额外局")
             if not isinstance(pair,(list,tuple)) or len(pair) != 2:
                 raise ValueError("每局必须是双方两个整数分数")
             a,b = pair
-            _integer(a,0,opts["cap"],"比分")
-            _integer(b,0,opts["cap"],"比分")
+            _integer(a,0,cap,"比分")
+            _integer(b,0,cap,"比分")
             high, low = max(a,b),min(a,b)
-            if a == b or high < opts["points"]:
+            if a == b or high < points:
                 raise ValueError("此局尚未达到获胜分数")
-            if high == opts["points"]:
-                valid = high-low >= opts["win_by"] or high == opts["cap"]
-            elif high < opts["cap"]:
+            if high == points:
+                valid = high-low >= opts["win_by"] or high == cap
+            elif high < cap:
                 valid = high-low == opts["win_by"]
             else:
                 valid = high-low in range(1,opts["win_by"]+1)
@@ -1206,7 +1223,7 @@ class TournamentService:
                 return
         if not matches or any(m["status"] not in ("completed","bye") for m in matches):
             return
-        if event["format"] in ("single_elimination","double_elimination","group_knockout"):
+        if event["format"] in ("single_elimination","double_elimination","group_knockout","team_knockout"):
             finals = [m for m in matches if m["stage"] in ("knockout","grand_final","reset_final")]
             final = max(finals,key=lambda m:m["number"])
             champion = [s for s in (final["side_a"],final["side_b"]) if s and s["id"] == final["winner"]]
@@ -1264,7 +1281,7 @@ class TournamentService:
         header = f"🏸 **{_safe_md(event['title'])}**\n\n场地 {event['venue_id']} · {event['date']} · {get_format(event['format']).META['name']}"
         opts = event["options"]
         discipline = opts.get("discipline", "singles" if opts.get("team_size") == 1 else "doubles")
-        header += " · " + ("单打" if discipline == "singles" else CATEGORIES[opts.get("doubles_category", "open")])
+        header += " · " + ("组队" if discipline == "teams" else "单打" if discipline == "singles" else CATEGORIES[opts.get("doubles_category", "open")])
         session = opts.get('session_snapshot') or {}
         if session:
             header += '\n' + ' · '.join(_safe_md(session.get(key, '')) for key in ('venue_name', 'name'))

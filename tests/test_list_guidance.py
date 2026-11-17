@@ -43,14 +43,15 @@ def test_two_empty_sessions_have_one_example_after_both_statuses(bot):
     assert text.count('暂时无人报名。') == 2
     assert text.count('欢迎报名参与！') == text.count('@喂-大型赛事') == 1
     assert text.index('@喂-大型赛事') > text.index('**20:30–22:00**')
-    assert '2026-11-09 场地2 第1场 报名' in text
-    assert text.endswith('一起活动吧。')
+    assert '@喂-大型赛事 报名' in text
+    assert '场地2 第1场 报名' not in text
+    assert text.endswith('。')
 
 
 def test_single_session_still_has_its_exact_example(bot):
     _, _, ctx, _, _ = bot
     text = roster({'sessions': sessions()[1:], 'registrations': []}, 2, ctx=ctx)
-    assert '2026-11-09 场地2 第2场 报名' in text and text.count('@喂-大型赛事') == 1
+    assert '@喂-大型赛事 报名' in text and text.count('@喂-大型赛事') == 1
 
 
 @pytest.mark.parametrize('closed', [{'status': 'ended'}, {'can_enroll': False}, {'occupancies': [1], 'booking_notice': '训练'}])
@@ -59,7 +60,7 @@ def test_unavailable_sessions_do_not_supply_an_enrollment_example(bot, closed):
     items = sessions()
     items[0].update(closed)
     text = roster({'sessions': items, 'registrations': []}, 2, ctx=ctx)
-    assert '2026-11-09 场地2 第2场 报名' in text
+    assert '@喂-大型赛事 报名' in text
     items[1].update(closed)
     text = roster({'sessions': items, 'registrations': []}, 2, ctx=ctx)
     assert '@' not in text and '一起活动' not in text

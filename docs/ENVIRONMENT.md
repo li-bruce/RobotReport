@@ -38,6 +38,7 @@ An explicitly selected file must exist. `ROBORT_ENV_FILE=-` disables file loadin
 | `ROBORT_LIVE_SEND` | `1`/`true` sends actual bot messages; `0`/`false` simulates. Blank: simulation. |
 | `ROBORT_PUBLIC_BASE_URL` | Public origin, normally HTTPS. Applied to callback and business links. Blank: retain stored business configuration; callbacks use the request origin. |
 | `ROBORT_ADMIN_TOKEN` | Optional private bootstrap API token. Blank: retain existing grants. The exporter copies the existing bootstrap token when available. |
+| `ROBORT_PLATFORM_ADMIN_PASSWORD` | Independent initial platform password. If blank, first login uses the original club password and requires a different platform password. Club passwords remain independent. |
 | `ROBORT_INITIAL_ADMIN_PASSWORD` | Optional initial password (12–1024 characters). Only used before a password exists. Changing it never resets an existing password. Prefer the hidden password setup prompt and leave this blank. |
 | `ROBORT_AI_API_KEY` | Model provider API key. Blank retains the stored value; new state has no key. |
 | `ROBORT_AI_MODEL` | Model identifier; must support Chat Completions tool calling. |

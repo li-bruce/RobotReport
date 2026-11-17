@@ -126,7 +126,7 @@ class Commands:
         if not supports(self.ctx, 'daily_events'):
             from .formats import metadata
             daily_names = {value for item in metadata() for value in (item['id'], item['name'], item['name'] + '比赛')}
-            if (text.startswith(('组织比赛', '不参与')) or text in ('单打', '双打', '男双', '女双', '混双', '取消活动') or text.endswith('退出')
+            if (text.startswith(('组织比赛', '不参与')) or text in ('单打', '双打', '男双', '女双', '混双', '组队', '取消活动') or text.endswith('退出')
                     or re.fullmatch(r'分配\s*(随机|种子分布|平均分布|高带低)', text) or text in daily_names):
                 require_capability(self.ctx, 'daily_events')
         if text != '占用查询' and re.match(r'^(?:占用|释放占用|开启节假日|关闭节假日|节假日设置)',text):
@@ -484,13 +484,13 @@ class Commands:
         if exclusion and text.startswith('组织比赛'):
             organize_text = text[:exclusion.start()].rstrip(' ，,')
             excluded_names = [n.strip() for n in re.split('[、,，]', exclusion[1])]
-        organizing = re.fullmatch(r'组织比赛(?:\s*(单打|双打|男双|女双|混双))?(?:[\s，,]+(.+))?', organize_text)
+        organizing = re.fullmatch(r'组织比赛(?:\s*(单打|双打|男双|女双|混双|组队))?(?:[\s，,]+(.+))?', organize_text)
         if organizing:
-            return DailyPlanning(self.ctx, self.clock).begin(selection, 'singles' if organizing[1] == '单打' else 'doubles', title=organizing[2], doubles_category={'男双':'mens','女双':'womens','混双':'mixed'}.get(organizing[1],'open'), excluded_names=excluded_names)
+            return DailyPlanning(self.ctx, self.clock).begin(selection, 'teams' if organizing[1] == '组队' else 'singles' if organizing[1] == '单打' else 'doubles', title=organizing[2], doubles_category={'男双':'mens','女双':'womens','混双':'mixed'}.get(organizing[1],'open'), excluded_names=excluded_names)
         if text.startswith('不参与 '):
             return DailyPlanning(self.ctx, self.clock).change(venue_id, excluded_names=[n.strip() for n in re.split('[、,，]', text[4:])])
-        if text in ('单打', '双打', '男双', '女双', '混双'):
-            return DailyPlanning(self.ctx, self.clock).change(venue_id, discipline='singles' if text == '单打' else 'doubles', doubles_category={'男双':'mens','女双':'womens','混双':'mixed'}.get(text,'open'))
+        if text in ('单打', '双打', '男双', '女双', '混双', '组队'):
+            return DailyPlanning(self.ctx, self.clock).change(venue_id, discipline='teams' if text == '组队' else 'singles' if text == '单打' else 'doubles', doubles_category={'男双':'mens','女双':'womens','混双':'mixed'}.get(text,'open'))
         distribution = re.fullmatch(r'分配\s*(随机|种子分布|平均分布|高带低)', text)
         if distribution:
             return DailyPlanning(self.ctx, self.clock).change(venue_id, assignment_strategy=STRATEGIES[distribution[1]])
@@ -811,7 +811,7 @@ class Commands:
             'EventRegistration': bool(re.fullmatch(r'.+?[,，]\s*(报名(?:\+\d+)?|报名[,，].+|取消报名|取消.+)', query_text)),
             'Register': bool(re.fullmatch(r'报名(?:\+\d+)?(?:\s+接龙)?', query_text) or re.fullmatch(r'报名(?:\s+接龙)?[,，][^\n]+', query_text)),
             'CancelRegistration': query_text == '取消报名' or cancellation_guests(query_text) is not None,
-            'StartDailyPlan': bool(re.fullmatch(r'组织比赛(?:\s*(单打|双打|男双|女双|混双))?(?:[\s，,]+(.+))?', query_text)),
+            'StartDailyPlan': bool(re.fullmatch(r'组织比赛(?:\s*(单打|双打|男双|女双|混双|组队))?(?:[\s，,]+(.+))?', query_text)),
             'DailyPlan': query_text in {f['name'] for f in self.tournaments().formats()},
             'ResumeTournament': bool(re.fullmatch(r'继续比赛(?:\s+\d+)?|.+?[,，]\s*(?:继续比赛|恢复比赛)', query_text)),
             'RecordScore': parse_score(query_text) is not None,

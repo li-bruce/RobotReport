@@ -27,7 +27,9 @@ class PlanningContextTests(CoreFixture):
 
     def test_all_formats_are_available_to_context_but_old_planning_keeps_eligibility(self):
         context = self.commands().ai_context(1)
-        self.assertEqual({item['id'] for item in context['formats']}, set(ai.FORMAT_NAMES))
+        from app.formats import FORMAT_IDS
+        self.assertEqual({item['id'] for item in context['formats']}, set(FORMAT_IDS))
+        self.assertNotIn('team_round_robin', {item['id'] for item in context['formats']})
         self.assertNotIn('five_rotation', context['planning']['available_format_ids'])
         with self.assertRaisesRegex(ai._ClarificationRequired, '当前人数|不支持'):
             validate_plan({'steps': [{'operation': 'DailyPlan', 'arguments': {'format': 'five_rotation'}}]},

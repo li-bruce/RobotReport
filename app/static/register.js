@@ -41,7 +41,7 @@ function profileForm(result){
 }
 async function call(method,data,suffix=''){
   let response;
-  try{response=await fetch(endpoint+suffix,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});}
+  try{response=await fetch((globalThis.GatherClub?globalThis.GatherClub.path(endpoint+suffix):((globalThis.location?.pathname||'').match(/^\/c\/[a-f0-9]{32}(?=\/|$)/)?.[0]||'')+(endpoint+suffix)),{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});}
   catch{throw Error('连接失败，请检查网络后重试。');}
   let result;
   try{result=await response.json();}catch{throw Error('服务暂时无法响应，请稍后重试。');}

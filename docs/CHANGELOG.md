@@ -1,5 +1,12 @@
 # Changes
 
+## v1.0 · 2026-11-17 · Clubs and shared sport rules
+
+- Add club-selecting login and independent platform administration for club lifecycle, passwords and administrator assignment.
+- Isolate club business, bots/groups, sessions, credentials, callback routing and scheduled tasks; retain the original installation as the default club.
+- Share versioned sport presets, freeze event rule snapshots, and add configurable team round-robin/knockout formats and deciding-set scoring.
+- Shorten enrollment invitations to `@bot 报名`; update responsive pages and illustrated instructions.
+
 ## v1.0 · 2026-11-13 · Group-local robot suggestions
 
 - Limit enrollment alternatives to eligible robots in the current conversation group. Past activity in another group no longer makes its robots appear in suggestions.

@@ -8,10 +8,13 @@ const script = fs.readFileSync(path.join(__dirname, '../app/static/guide.js'), '
 
 class Element {
   constructor(text = '') { this.textContent = text; this.hidden = false; this.value = ''; this.listeners = {}; this.attrs = {}; this.children = []; this.details = []; this.items = []; }
-  addEventListener(name, listener) { this.listeners[name] = listener; }
+  addEventListener(name, listener) { const before=this.listeners[name]; this.listeners[name]=before?(...args)=>{before(...args);listener(...args);}:listener; }
   querySelectorAll(selector) { return selector === 'details' ? this.details : selector === '[data-guide-item]' ? this.items : []; }
   setAttribute(name, value) { this.attrs[name] = value; }
-  append(...children) { this.children.push(...children); }
+  append(...children) { this.children.push(...children); this.textContent+=children.map(c=>c.textContent||'').join(''); }
+  replaceChildren(){this.children=[];this.textContent='';}
+  getBoundingClientRect(){return {top:0,bottom:0};}
+  removeAttribute(name){delete this.attrs[name];}
   replaceWith(element) { this.wrapper = element; }
   focus() { this.focused = true; }
   select() { this.selected = true; }
@@ -30,6 +33,9 @@ function fixture({secure = false, clipboard = null, legacy = true} = {}) {
   const selection = {removeAllRanges() { this.cleared = true; }, addRange(range) { this.range = range; }};
   const doc = {
     body: new Element(),
+    addEventListener(){},
+    querySelector:()=>new Element(),
+    createTextNode:text=>({textContent:text}),
     getElementById: id => nodes[id],
     querySelectorAll: selector => selector === '[data-guide-item]' ? [member, competition, management] : selector === '.chapter' ? sections : selector === '[data-command]' ? [code] : [anchor],
     createElement: tag => { const element = new Element(); element.tag = tag; created.push(element); return element; },
@@ -40,9 +46,9 @@ function fixture({secure = false, clipboard = null, legacy = true} = {}) {
     isSecureContext: secure,
     clearTimeout() {}, setTimeout() { return 1; },
     getSelection: () => selection,
-    listeners: {}, addEventListener(name, listener) { this.listeners[name] = listener; }
+    listeners: {}, addEventListener(name, listener) { const before=this.listeners[name]; this.listeners[name]=before?(...args)=>{before(...args);listener(...args);}:listener; }
   };
-  vm.runInNewContext(script, {document: doc, window: win, navigator: {clipboard}});
+  vm.runInNewContext(script, {document: doc, window: win, location:{hash:''}, requestAnimationFrame:fn=>fn(), navigator: {clipboard}});
   return {nodes, member, competition, management, sections, detail, anchor, code, created, selection, win};
 }
 

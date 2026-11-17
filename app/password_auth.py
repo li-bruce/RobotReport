@@ -15,6 +15,8 @@ class PasswordAuth:
 
     def __init__(self, platform, clock=now):
         self.path, self.clock = platform.path, clock
+        self.cookie_name = 'robort_session'
+        self.cookie_path = '/'
         with connect(self.path) as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS password_credentials(
@@ -118,6 +120,21 @@ class PasswordAuth:
             raise PermissionError('登录状态已失效，请重新登录')
         return {'principal': Principal('password-admin', 'platform_admin', ()),
                 'csrf_token': self._csrf(token, row['csrf_secret']), 'expires_at': row['expires_at']}
+
+    def issue_session(self):
+        """Called only after trusted platform administrator authorization."""
+        token, secret = secrets.token_urlsafe(36), secrets.token_hex(32)
+        expires = stamp(self.clock() + timedelta(hours=self.SESSION_HOURS))
+        with connect(self.path, True) as db:
+            db.execute('DELETE FROM password_sessions WHERE expires_at<=?', (stamp(self.clock()),))
+            db.execute('INSERT INTO password_sessions VALUES(?,?,?,?)', (self._digest(token), secret, stamp(self.clock()), expires))
+        return {'session_token': token, 'csrf_token': self._csrf(token, secret), 'expires_at': expires}
+
+    def reset(self, password):
+        salt, hashed, iterations = self._hash(password)
+        with connect(self.path, True) as db:
+            db.execute('INSERT OR REPLACE INTO password_credentials VALUES(1,?,?,?,?)', (salt, hashed, iterations, stamp(self.clock())))
+            db.execute('DELETE FROM password_sessions')
 
     def session(self, token):
         with connect(self.path) as db:

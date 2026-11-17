@@ -24,6 +24,7 @@ FORMAT_NAMES = {
     "round_robin": "积分赛", "five_rotation": "五人转", "five_team": "五羽伦比",
     "single_elimination": "单淘汰", "double_elimination": "双败淘汰",
     "group_knockout": "分组淘汰", "doubles_rotation": "双打轮转", "match_sequence": "对战序列",
+    "team_round_robin": "组队循环赛", "team_knockout": "组队淘汰赛",
 }
 STRATEGY_NAMES = {"random": "随机", "seeded": "种子分布", "balanced": "平均分布", "high_low": "高带低"}
 PositiveId = Annotated[int, Field(ge=1, le=2_147_483_647)]
@@ -92,7 +93,7 @@ class AllStats(_VenueIntent):
 
 class StartDailyPlan(_DatedIntent):
     """Start the two-step daily planner; show participants and available formats."""
-    discipline: Literal["doubles", "singles"] = "doubles"
+    discipline: Literal["doubles", "singles", "teams"] = "doubles"
     doubles_category: Literal["open", "mens", "womens", "mixed"] = "open"
     assignment_strategy: Literal["random", "seeded", "balanced", "high_low"] = "random"
     title: Annotated[str, Field(min_length=1, max_length=100)] | None = None
@@ -108,7 +109,7 @@ class StartDailyPlan(_DatedIntent):
 
 class DailyPlan(_VenueIntent):
     """Propose a daily tournament using today's registered participants."""
-    format: Literal["round_robin", "five_rotation", "five_team", "single_elimination", "double_elimination", "group_knockout", "doubles_rotation", "match_sequence"]
+    format: Literal["round_robin", "five_rotation", "five_team", "single_elimination", "double_elimination", "group_knockout", "doubles_rotation", "match_sequence", "team_round_robin", "team_knockout"]
 
 
 class _TournamentIntent(_VenueIntent):
@@ -581,7 +582,7 @@ def _trusted_context(context: dict[str, Any]) -> dict[str, Any]:
     if isinstance(candidate, dict) and candidate.get('status') == 'ready':
         if type(candidate.get('venue_id')) is not int or candidate['venue_id'] != venue_id:
             raise ValueError('Planner belongs to another venue.')
-        if candidate.get('discipline') not in ('singles', 'doubles') or candidate.get('assignment_strategy') not in STRATEGY_NAMES:
+        if candidate.get('discipline') not in ('singles', 'doubles', 'teams') or candidate.get('assignment_strategy') not in STRATEGY_NAMES:
             raise ValueError('Invalid planner mode.')
         planning = {'status': 'ready', 'venue_id': candidate['venue_id'], 'date': _parse_date(candidate.get('date')).isoformat(),
                     'discipline': candidate['discipline'], 'doubles_category': candidate.get('doubles_category','open'), 'assignment_strategy': candidate['assignment_strategy'],
@@ -932,7 +933,7 @@ def _proposal(name: str, args: dict[str, Any], context: dict[str, Any], text: st
             command = prefix + ('取消' + '，'.join(intent.guest_names) if intent.guest_names else '取消报名')
             requires_confirmation = True
         elif name == "StartDailyPlan":
-            command = prefix + '组织比赛 ' + ('单打' if intent.discipline == 'singles' else {'open':'双打','mens':'男双','womens':'女双','mixed':'混双'}[intent.doubles_category])
+            command = prefix + '组织比赛 ' + ('组队' if intent.discipline == 'teams' else '单打' if intent.discipline == 'singles' else {'open':'双打','mens':'男双','womens':'女双','mixed':'混双'}[intent.doubles_category])
             command += (' ' + intent.title) if intent.title else ''
             if intent.excluded_names:
                 command += '，不参与 ' + '，'.join(intent.excluded_names)

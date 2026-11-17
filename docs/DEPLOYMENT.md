@@ -2,7 +2,7 @@
 
 [English](DEPLOYMENT.md) | [简体中文](DEPLOYMENT.zh-CN.md) · [README](../README.md)
 
-Applies to v2.19. Use the same source revision and `requirements.lock` in testing and production. Python 3.10 is the verified runtime.
+Applies to v1.0. Use the same source revision and `requirements.lock` in testing and production. Python 3.10 is the verified runtime.
 
 ## Configuration
 
@@ -146,3 +146,7 @@ python -m scripts.verify_workspace_migration \
 The destination must not exist. Multiple independent legacy business databases need a reviewed mapping; the tool does not silently merge them. `scripts/reset_business_data.py` is an explicit destructive maintenance tool, not an installation or upgrade step.
 
 Run `python -m pytest -q`, the frontend checks and applicable [browser suites](../scripts/mobile_browser/README.md). After deployment, verify `/healthz`, password login, the member/admin guides, callback validation and a controlled bot reply. Preserve existing enrollment and match records.
+
+## Multi-club upgrade and backup
+
+See [Clubs](CLUBS.md). Existing state becomes the default club, retaining passwords and callbacks. New clubs use independent subdirectories and prefixed URLs. Back up, restore and migrate the entire state directory, including `clubs.sqlite3`, all club subdirectories and private environment files. Keep one worker.

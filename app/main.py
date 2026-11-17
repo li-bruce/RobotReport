@@ -34,8 +34,8 @@ from . import env_settings
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=None, clock=now, env_file=None):
-    settings = env_settings.load(env_file, explicit_state=state_dir is not None)
+def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=None, clock=now, env_file=None, *, _club_id=None, _settings=None):
+    settings = _settings or env_settings.load(env_file, explicit_state=state_dir is not None)
     state_dir = Path(state_dir or settings.get('ROBORT_STATE_DIR', str(ROOT / 'state' / 'local'))).resolve()
     env_settings.bind(state_dir, settings)
     live = env_settings.boolean(settings.get('ROBORT_LIVE_SEND', '0'), 'ROBORT_LIVE_SEND') if live is None else live
@@ -43,6 +43,9 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
     env_settings.apply(platform, settings)
     scheduler = Scheduler(platform, live=live, clock=clock)
     passwords = PasswordAuth(platform, clock)
+    if _club_id:
+        passwords.cookie_name = 'robort_club_' + _club_id
+        passwords.cookie_path = '/c/' + _club_id + '/'
     if settings.get('ROBORT_INITIAL_ADMIN_PASSWORD') and not passwords.initialized():
         passwords.set_initial(settings.get('ROBORT_INITIAL_ADMIN_PASSWORD'))
 
@@ -52,20 +55,30 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         recover_interrupted(platform.workspace_context(actor='startup',is_admin=False,source='system').db_path,clock)
         from .bot_connection import recover_interrupted as recover_connections
         recover_connections(platform)
-        task = asyncio.create_task(scheduler.run()) if start_scheduler else None
-        yield
-        if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        hub = getattr(app.state, 'club_hub', None)
+        enabled = not hub or hub.directory.get('default')['status'] == 'active'
+        app.state.scheduler_task = asyncio.create_task(scheduler.run()) if start_scheduler and enabled else None
+        try:
+            if hub:
+                await hub.start()
+            yield
+        finally:
+            if hub:
+                await hub.stop()
+            task = app.state.scheduler_task
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     app = FastAPI(title='聚场 GatherSpace · 场地与活动管理', version='1.0.0', lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.platform = platform
     app.state.scheduler = scheduler
     app.state.live = live
     app.state.passwords = passwords
+    app.state.club_id = _club_id or 'default'
     app.add_middleware(BoundaryMiddleware, platform=platform, passwords=passwords)
     from .enrollment_portal import mount_portal
     mount_portal(app, platform, clock, ROOT)
@@ -97,7 +110,7 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
 
     def check_origin(request):
         origin = request.headers.get('origin')
-        expected = str(request.base_url).rstrip('/')
+        expected = request.url.scheme + '://' + request.url.netloc
         if origin and origin != expected:
             raise PermissionError('请求来源无效')
 
@@ -106,29 +119,29 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         check_origin(request)
         result = passwords.login(data.get('password'), request.client.host if request.client else 'unknown')
         response = JSONResponse({'csrf_token':result['csrf_token'], 'role':'platform_admin', 'expires_at':result['expires_at']})
-        response.set_cookie('robort_session', result['session_token'], max_age=86400, httponly=True,
-                            secure=request.url.scheme == 'https', samesite='strict', path='/')
+        response.set_cookie(passwords.cookie_name, result['session_token'], max_age=86400, httponly=True,
+                            secure=request.url.scheme == 'https', samesite='strict', path=passwords.cookie_path)
         return response
 
     @app.get('/auth/session')
     def password_session(request: Request):
-        current = passwords.session(request.cookies.get('robort_session', ''))
+        current = passwords.session(request.cookies.get(passwords.cookie_name, ''))
         return {'csrf_token':current['csrf_token'], 'role':current['principal'].role, 'expires_at':current['expires_at']}
 
     @app.post('/auth/logout')
     def password_logout(request: Request):
         check_origin(request)
-        passwords.logout(request.cookies.get('robort_session', ''), request.headers.get('x-csrf-token', ''))
+        passwords.logout(request.cookies.get(passwords.cookie_name, ''), request.headers.get('x-csrf-token', ''))
         response = JSONResponse({'ok': True})
-        response.delete_cookie('robort_session', path='/')
+        response.delete_cookie(passwords.cookie_name, path=passwords.cookie_path)
         return response
 
     @app.post('/auth/password')
     def password_change(data: dict, request: Request):
         check_origin(request)
-        passwords.change(request.cookies.get('robort_session', ''), data.get('current_password'), data.get('new_password'), request.headers.get('x-csrf-token', ''))
+        passwords.change(request.cookies.get(passwords.cookie_name, ''), data.get('current_password'), data.get('new_password'), request.headers.get('x-csrf-token', ''))
         response = JSONResponse({'ok': True, 'reauthenticate': True})
-        response.delete_cookie('robort_session', path='/')
+        response.delete_cookie(passwords.cookie_name, path=passwords.cookie_path)
         return response
 
     def principal(request: Request):
@@ -139,7 +152,7 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         if auth.startswith('Bearer ') and auth[7:]:
             return platform.authenticate(auth[7:])
         try:
-            return passwords.session(request.cookies.get('robort_session', ''))['principal']
+            return passwords.session(request.cookies.get(passwords.cookie_name, ''))['principal']
         except PermissionError:
             raise HTTPException(401, '请先登录管理后台') from None
 
@@ -593,6 +606,7 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
     @app.get('/api/formats')
     def formats(discipline: str = 'doubles', doubles_category: str = 'open', participant_count: int = None,
                 substitute_count: int = 0, date: str = None, session_id: int = None, venue_id: int = 1,
+                sport_id: str = None, rule_id: str = None, team_size: int = None,
                 excluded_participant_ids: str = '',
                 min_level: int = None, max_level: int = None, allowed_group_ids: str = '',
                 group_count: int = 2, advance_per_group: int = 2, assignment_strategy: str = 'random',
@@ -602,6 +616,9 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
                    'advance_per_group': advance_per_group, 'assignment_strategy': assignment_strategy,
                    'excluded_participant_ids': [p for p in excluded_participant_ids.split(',') if p],
                    'eligibility': {'min_level': min_level, 'max_level': max_level, 'allowed_group_ids': group_ids}}
+        options.update({k:v for k,v in {'sport_id':sport_id,'rule_id':rule_id,'team_size':team_size}.items() if v is not None})
+        from .sport_rules import selection
+        discipline, options, _ = selection(platform.root, discipline, options)
         if date and session_id:
             candidates = events(ctx).planning_candidates(date, venue_id, session_id)
             return events(ctx).planning_formats(candidates, discipline, options)
@@ -958,6 +975,11 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
 
     if (ROOT / 'app' / 'static').exists():
         app.mount('/static', StaticFiles(directory=ROOT / 'app' / 'static'), name='static')
+    if _club_id is None:
+        from .club_hub import ClubHub, ClubRouting
+        hub = ClubHub(app, create_app, settings, clock, start_scheduler)
+        app.state.club_hub = hub
+        app.add_middleware(ClubRouting, hub=hub)
     return app
 
 

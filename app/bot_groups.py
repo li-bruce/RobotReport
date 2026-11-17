@@ -4,6 +4,7 @@ import re
 import uuid
 from contextlib import ExitStack
 from . import env_settings
+from .clubs import owned
 
 from .db import connect, stamp
 
@@ -110,7 +111,7 @@ def discover(platform, bot_id, token, body):
     chat,user=identifier(body.get('chatid')),identifier(body.get('creator'))
     key=body.get('robot_key')
     content,ctime=body.get('content'),str(body.get('ctime',''))
-    with connect(platform.path,True) as db:
+    with owned(platform.root, 'group', chat), connect(platform.path,True) as db:
         bot=db.execute('SELECT * FROM bots WHERE id=?',(bot_id,)).fetchone()
         if not bot or not bot['active'] or not hmac.compare_digest(bot['callback_hash'],digest(token)):
             raise PermissionError('回调凭据无效')

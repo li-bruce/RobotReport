@@ -38,6 +38,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 9874 --workers 1 --no-acc
 | `ROBORT_LIVE_SEND` | `1`/`true` 真实发送，`0`/`false` 模拟发送；留空为模拟。 |
 | `ROBORT_PUBLIC_BASE_URL` | 对外访问地址，通常使用 HTTPS；同时用于回调、注册和图片链接。留空保留已存业务地址，回调根据请求地址生成。 |
 | `ROBORT_ADMIN_TOKEN` | 可选初始化 API 令牌；留空保留已有授权。导出脚本会复制现有初始化令牌。 |
+| `ROBORT_PLATFORM_ADMIN_PASSWORD` | 平台管理员独立初始密码。留空时首次用原俱乐部密码登录，并强制设置不同的平台密码；各俱乐部密码保持独立。 |
 | `ROBORT_INITIAL_ADMIN_PASSWORD` | 可选首次密码，12–1024 字符；只在尚未设置密码时使用，不能重置已有密码。建议使用隐藏输入的密码设置脚本，本项留空。 |
 | `ROBORT_AI_API_KEY` | 模型服务 API Key；空值保留已存值，新状态无密钥。 |
 | `ROBORT_AI_MODEL` | 模型标识；应支持 Chat Completions 工具调用。 |

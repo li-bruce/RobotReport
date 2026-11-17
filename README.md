@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A self-hosted platform built with **FastAPI, SQLite and a responsive web interface**. Manage members, venue bookings, activities, permissions and messages in one backend, with multiple **Webhook-connected bots** as chat entry points.
+A self-hosted platform built with **FastAPI, SQLite and a responsive web interface**. Manage multiple **independent clubs**, each with its members, venues, schedules, registrations, bots, groups, events and permissions. **Webhook-connected bots** provide chat entry points.
 
-**Manage venue schedules, activity registration and group-bot interactions for sports facilities, classrooms and community spaces.** Membership, time slots, enrollment and notifications are general-purpose. **Competition planning and scoring currently support badminton**; other sport-specific rules remain future work. See the [competition extension study (Chinese)](docs/COMPETITION_EXTENSION.zh-CN.md).
+**Manage venue schedules, activity registration and group-bot interactions for sports facilities, classrooms and community spaces.** Membership, time slots, enrollment and notifications are general-purpose. **Badminton formats and generic team round-robin/knockout are available**, with shared, versioned sport presets and frozen event rules. Other sport-specific adjudication remains future work. See the [competition extension study (Chinese)](docs/COMPETITION_EXTENSION.zh-CN.md).
 
 ![GatherSpace connects venues, activity registration, bots and groups](app/static/brand/gatherspace-concept.png)
 
@@ -16,6 +16,7 @@ Current application version: **v1.0**. The interface and bot commands are curren
 
 | Area | Capabilities |
 | --- | --- |
+| Clubs | Club selection and independent passwords; a separate platform administrator creates or archives clubs, resets passwords, assigns club administrators and maintains shared sport rules. Business data and bot/group ownership are isolated per club. |
 | Members | Personal registration links, application review, Excel/CSV pre-registration with automatic column matching and reviewed duplicate candidates, groups, gender, approved levels **1–9**, management roles and membership renewal periods. |
 | Profile changes | Request changes to name, gender, phone, level or groups through a bot or personal form; review in the admin page or chat, retain history and notify the member. Roster ratings are hidden by default; members can opt in through their personal form. |
 | Registration | Bare chat enrollment selects today's nearest eligible primary or substitute session. `手动报名` opens a personal mobile/desktop page to freely choose future dates and sessions; verified members can set a login name/password and later use their name or phone to sign in. Book today's or future sessions; add named guests or `+N` guests; cancel yourself or selected guests; configure regular, substitute and waiting places. External reserves can fill vacancies at a per-bot pre-start cutoff, 30 minutes by default, independently of announcements. |
@@ -29,13 +30,15 @@ Current application version: **v1.0**. The interface and bot commands are curren
 | Robot replies | Personalized greetings and scoped command examples; edit, preview and restore categorized reply templates independently for each bot. |
 | Optional AI | Natural-language business requests, multi-step plans, numbered previews and simple `确认` confirmation before changes. |
 
-Membership approval, club roles and event-specific staff roles are separate. Approved members share their identity across this backend's bots and venues. Expired membership prevents new registrations while preserving access to history.
+Membership approval, club roles and event-specific staff roles are separate. Approved members share their identity across their club's bots and venues. Another club has an independent membership directory. Expired membership prevents new registrations while preserving access to history.
 
 New registration requires a **name and gender**; self-rating and phone are optional. Importing a roster approves membership in advance. Members send `注册确认` and confirm their information through an account-bound link. A unique imported name links directly; duplicate names require a matching phone, and existing account bindings never transfer automatically. Unmatched people apply for review. Empty ratings or groups do not block registration. **Members → Pending applications** combines registration, rating and profile reviews with their history.
 
 See [member imports and time rules](docs/MEMBER_OPERATIONS.md) for setup and integration fields.
 
 ### Competition formats
+
+Generic team round-robin (`team_round_robin.py`) and knockout (`team_knockout.py`) accept 1–20 people per team. The air-volleyball practice preset uses five-player teams with configurable scoring; it does not implement complete federation adjudication. Existing badminton formats follow.
 
 | Format | Independent Python module | Entry requirement |
 | --- | --- | --- |
@@ -67,12 +70,16 @@ Both manuals follow the current interface and include full-size screenshots made
 
 ## Architecture
 
+See [club setup and boundaries](docs/CLUBS.md) for platform access, the existing-data upgrade, sport presets and multi-club backups.
+
 ```mermaid
 flowchart LR
     UI[Web administration] --> API[FastAPI backend]
     G1[Group A: bots 1 and 2] --> API
     G2[Group B: bot 3] --> API
-    API --> B[Shared members, venues, registrations and events]
+    API --> C[Trusted club routing]
+    C --> B[Independent club members, venues, registrations and events]
+    API --> P[Platform clubs and shared sport-rule versions]
     API --> T[Per-bot callbacks and message queues]
     API --> AI[Optional compatible AI provider]
     T --> G1

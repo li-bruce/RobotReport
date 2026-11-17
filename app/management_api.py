@@ -16,7 +16,22 @@ def management_router(platform, principal, context, clock):
                       'applications':db.execute("SELECT COUNT(*) FROM member_records WHERE status='pending'").fetchone()[0],
                       'unregistered':db.execute("SELECT COUNT(*) FROM member_records WHERE status='unregistered'").fetchone()[0],
                       'venues':db.execute('SELECT COUNT(*) FROM venues').fetchone()[0]}
-        return {'name':'聚场管理后台','architecture_version':2,'counts':counts}
+        from .clubs import club_info
+        club = club_info(platform.root)
+        return {'name':club['name'],'club':club,'architecture_version':3,'counts':counts}
+
+    @router.get('/api/club')
+    def club(ctx=Depends(context)):
+        from .clubs import club_info
+        return club_info(platform.root)
+
+    @router.get('/api/sport-rules')
+    def sport_rules(ctx=Depends(context)):
+        from .sport_rules import for_club
+        catalog, club = for_club(platform.root)
+        if catalog is None:
+            return {'rules': [], 'sports': []}
+        return {'rules': catalog.list(club['sport_ids']), 'sports': [s for s in catalog.sports() if s['id'] in club['sport_ids']], 'default_sport': club['default_sport']}
 
     @router.get('/api/roles')
     def roles(ctx=Depends(context)):

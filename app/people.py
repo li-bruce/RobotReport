@@ -50,6 +50,32 @@ class People(Members):
                 'permissions':[dict(item) for item in PERMISSION_DEFINITIONS],
                 'assignments':[{'user_id':m['user_id'],'name':m['name'],'roles':m['roles'],'status':m['status']} for m in self.list() if m['roles']]}
 
+    def set_administrators(self, selected):
+        """Assign the club's administrator set atomically, preserving subroles."""
+        self.ctx.require('roles.manage')
+        if not isinstance(selected, list) or len(selected) > 100:
+            raise ValueError('请选择俱乐部管理员')
+        selected = {identifier(user) for user in selected}
+        with connect(self.path, True) as db:
+            self.ctx.require('roles.manage', db=db)
+            users = [r[0] for r in db.execute('SELECT user_id FROM member_records WHERE chat_id=?', (self.ctx.scope_id,))]
+            rows = [self._record(db, user) for user in users]
+            if not selected <= {r['user_id'] for r in rows if r['status'] == 'approved'}:
+                raise ValueError('仅已审核通过的会员可设为俱乐部管理员')
+            from .identity_notifications import record_identity_change
+            for row in rows:
+                before = set(row['roles'])
+                after = before | {'club_admin'} if row['user_id'] in selected else before - {'club_admin'}
+                if before == after:
+                    continue
+                db.execute("DELETE FROM user_roles WHERE user_id=? AND role='club_admin' AND scope_type='club' AND scope_id=?", (row['user_id'], self.ctx.scope_id))
+                if 'club_admin' in after:
+                    db.execute('INSERT INTO user_roles VALUES(?,?,?,?,?,?)', (row['user_id'], 'club_admin', 'club', self.ctx.scope_id, stamp(self.clock()), self.ctx.actor))
+                audit(db, self.ctx.actor, 'member.roles', {'user_id': row['user_id'], 'roles': sorted(after)})
+                record_identity_change(db, self.ctx, row['user_id'], kind='roles',
+                                       before={'roles': sorted(before)}, after={'roles': sorted(after)}, at=self.clock())
+        return {'ok': True}
+
     def guests(self):
         self._admin()
         with connect(self.path) as db:
