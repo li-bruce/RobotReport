@@ -1,5 +1,10 @@
 # Changes
 
+## v1.0 · 2026-11-17 · Unified robot callback addresses
+
+- Resolve the owning club from the unique robot ID at the shared callback entry point; retain token, group and active-club checks.
+- Generate callback addresses without repeating the club prefix. Existing default-club and club-prefixed callbacks remain valid; registration and member links retain their club scope.
+
 ## v1.0 · 2026-11-17 · Clubs and shared sport rules
 
 - Add club-selecting login and independent platform administration for club lifecycle, passwords and administrator assignment.

@@ -61,7 +61,7 @@ state/
     bots/
 ```
 
-New club URLs start with `/c/<generated-id>/`, including `/admin`, APIs, registration/enrollment links, media and callbacks. Copy the complete generated callback address from the interface. The default club retains its original URLs.
+New club URLs start with `/c/<generated-id>/`, including `/admin`, APIs, registration/enrollment links and media. Bot callbacks use a shared entry point: the unique bot ID selects its owning club before token and group validation. Copy the generated address from the interface; previously issued club-prefixed callbacks still work. The default club retains its original URLs.
 
 Each business API requires the destination club's session or valid club-scoped operational credential. Changing the URL does not authorize access. Administrator and member sessions use independent club cookies and paths.
 

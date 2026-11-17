@@ -226,8 +226,8 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         token = json.loads(path.read_text(encoding='utf-8')).get('callback_token', '')
         if hashlib.sha256(token.encode()).hexdigest() != bot['callback_hash']:
             raise ValueError('回调记录已变更，请重新生成回调地址')
-        origin = env_settings.runtime_value(platform.root, 'ROBORT_PUBLIC_BASE_URL').rstrip('/') or str(request.base_url).rstrip('/')
-        from .integrations import callback_path
+        from .integrations import callback_path, callback_origin
+        origin = callback_origin(platform, str(request.base_url))
         return {'callback_url': origin + callback_path(platform, bot_id, token)}
 
     @app.get('/api/bots/{bot_id}/connection')
@@ -253,7 +253,8 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
     @app.post('/api/bots')
     def create_bot(data: dict, request: Request, user=Depends(principal)):
         result = platform.create(user, data)
-        origin = env_settings.runtime_value(platform.root, 'ROBORT_PUBLIC_BASE_URL').rstrip('/') or str(request.base_url).rstrip('/')
+        from .integrations import callback_origin
+        origin = callback_origin(platform, str(request.base_url))
         result['callback_url'] = origin + result['callback_path']
         return result
 
@@ -294,8 +295,8 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
     def rotate_callback(bot_id: str, request: Request, user=Depends(principal)):
         token = secrets.token_urlsafe(36)
         result = platform.update(user, bot_id, {'callback_token': token})
-        origin = env_settings.runtime_value(platform.root, 'ROBORT_PUBLIC_BASE_URL').rstrip('/') or str(request.base_url).rstrip('/')
-        from .integrations import callback_path
+        from .integrations import callback_path, callback_origin
+        origin = callback_origin(platform, str(request.base_url))
         return result | {'callback_url': origin + callback_path(platform, bot_id, token)}
 
     @app.post('/api/grants')

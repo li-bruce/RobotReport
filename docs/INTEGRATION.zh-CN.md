@@ -49,6 +49,8 @@ https://xz.wps.cn/api/v1/webhook/send?key=<YOUR_KEY>
 
 路径为 `/kingsoft/callback/{bot_id}/{token}`，其中 token 是私有凭据。
 
+所有俱乐部共用此回调入口，机器人唯一编号决定所属俱乐部；不需要在地址中添加俱乐部编号。通用 JSON 回调同样使用统一的 `/webhooks/{bot_id}/{token}`。历史带 `/c/<俱乐部编号>` 前缀的地址继续兼容，回调密钥、群绑定和业务数据隔离保持不变。
+
 - **GET**：有效且启用的机器人返回 `{"result":"ok"}`，用于金山保存地址时验证。
 - **POST**：校验回调 token、`robot_key`、群绑定和启用状态，处理内容并将回复放入发送队列。
 - 返回 `{"result":"ok"}` 表示接收确认，业务回复另行通过发送 Webhook 投递。

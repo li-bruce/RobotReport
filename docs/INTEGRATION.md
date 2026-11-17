@@ -49,6 +49,8 @@ For a private deployment, add its exact HTTPS host/path (without the key) to `RO
 
 Callback path: `/kingsoft/callback/{bot_id}/{token}`. The generated token is a credential.
 
+All clubs share this callback entry point. The unique bot ID selects its owning club; no club ID is required in the URL. Generic JSON callbacks likewise use `/webhooks/{bot_id}/{token}`. Previously issued `/c/<club-id>` callback prefixes remain supported, with the same token, group-binding and business-data isolation checks.
+
 - **GET** validates the URL and returns `{"result":"ok"}` for a valid, active bot.
 - **POST** validates the token, `robot_key`, group binding and enabled state, processes the message and queues the reply.
 - `{"result":"ok"}` acknowledges receipt; the reply is sent separately through the outgoing webhook.

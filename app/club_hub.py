@@ -325,6 +325,11 @@ class ClubRouting:
         if path == '/platform' or path.startswith('/platform/'):
             return await self.hub.web(scope, receive, send)
         club_id = 'default'
+        shared_callback = re.fullmatch(r'/(?:kingsoft/callback|webhooks)/([a-f0-9]{32})/[^/]+', path)
+        if shared_callback:
+            # Bot UUID ownership selects a club; the selected app still verifies
+            # the token, active bot, channel credentials and physical group.
+            club_id = self.hub.directory.owner('bot', shared_callback[1]) or 'default'
         match = re.match(r'^/c/([a-f0-9]{32})(/.*)?$', path)
         if path.startswith('/c/'):
             if not match:
@@ -340,7 +345,8 @@ class ClubRouting:
             return await self.app(scope, receive, send)
         child = await self.hub.activate(club_id)
         prefix = '/c/' + club_id
-        forwarded = dict(scope, path=path[len(prefix):] or '/', root_path=scope.get('root_path', '') + prefix)
+        forwarded = dict(scope, path=path if shared_callback else path[len(prefix):] or '/',
+                         root_path=scope.get('root_path', '') + ('' if shared_callback else prefix))
         forwarded['raw_path'] = forwarded['path'].encode('utf-8')
 
         async def scoped_send(message):

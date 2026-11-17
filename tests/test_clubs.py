@@ -243,7 +243,7 @@ def test_callback_and_registration_tokens_cannot_cross_club_paths(hub):
     bot = child.state.platform.create(Principal('admin', 'platform_admin', ()), {'name': '乙助手', 'chat_id': 'child-group'})
     private = json.loads((child.state.platform.root_for(bot['id']) / 'callback.local.json').read_text(encoding='utf-8'))
     path = '/kingsoft/callback/' + bot['id'] + '/' + private['callback_token']
-    assert client.get(path).status_code in (400, 403)
+    assert client.get(path).status_code == 200
     assert client.get(prefix + path).status_code == 200
     ctx = child.state.platform.context_for_channel(bot['channels'][0]['id'], 'new-member', False, 'callback')
     link = create_form(ctx)
@@ -253,7 +253,7 @@ def test_callback_and_registration_tokens_cannot_cross_club_paths(hub):
     assert client.get(prefix + '/public/registration/' + reference).status_code == 200
     login(client, prefix)
     url = client.get(prefix + '/api/bots/' + bot['id'] + '/callback').json()['callback_url']
-    assert url == 'https://example.test' + prefix + path
+    assert url == 'https://example.test' + path
 
 
 def test_platform_assigns_only_local_approved_members(hub):

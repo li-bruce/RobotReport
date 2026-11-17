@@ -1,5 +1,5 @@
 """Explicit endpoint policies and the provider-neutral JSON Webhook contract."""
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 import hashlib
 import re
 
@@ -48,6 +48,19 @@ def callback_path(platform, bot_id, token):
     channels = platform.list_channels(bot_id=bot_id)
     generic = bool(channels and json_webhook(platform.channel(channels[0]['id'])['webhook_url'], platform.root))
     return f'/webhooks/{bot_id}/{token}' if generic else f'/kingsoft/callback/{bot_id}/{token}'
+
+
+def callback_origin(platform, fallback):
+    """Publish one callback namespace while retaining any deployment base path."""
+    from .clubs import binding
+    origin = env_settings.runtime_value(platform.root, 'ROBORT_PUBLIC_BASE_URL').rstrip('/') or fallback.rstrip('/')
+    club = binding(platform.root)
+    if club and club[1] != 'default':
+        parsed = urlsplit(origin)
+        prefix = club[0].prefix(club[1])
+        if parsed.path.endswith(prefix):
+            origin = urlunsplit(parsed._replace(path=parsed.path[:-len(prefix)]))
+    return origin
 
 
 def outbound_payload(payload, url, root, *, event_id='', group_id=''):

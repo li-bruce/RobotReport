@@ -86,6 +86,11 @@ class ClubDirectory:
     def prefix(club_id):
         return '' if club_id == 'default' else '/c/' + club_id
 
+    def owner(self, kind, resource):
+        with connect(self.path) as db:
+            row = db.execute('SELECT club_id FROM ownership WHERE kind=? AND resource=?', (kind, resource)).fetchone()
+        return row['club_id'] if row else None
+
     @classmethod
     def public(cls, row):
         result = dict(row)
