@@ -1,5 +1,10 @@
 # Changes
 
+## v1.0 · 2026-11-27 · Web enrollment from daily notices
+
+- Add one shareable web enrollment link to each eligible scheduled notice. Members sign in as themselves and enter the issuing bot's permitted scope.
+- Keep web bookings silent by default, with an optional group acknowledgement on the booking form. Preserve scheduled rosters and deduplicate retries, guest additions and announcements.
+
 ## v1.0 · 2026-11-17 · Unified robot callback addresses
 
 - Resolve the owning club from the unique robot ID at the shared callback entry point; retain token, group and active-club checks.

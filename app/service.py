@@ -573,7 +573,9 @@ class Service:
                     records.append(item)
         return {'sessions': sessions, 'registrations': records}
 
-    def enroll(self, user_id, name, guests=0, day=None, venue_id=None, session_id=None, at=None, number=None, guest_names=None, request_id=None):
+    def enroll(self, user_id, name, guests=0, day=None, venue_id=None, session_id=None, at=None, number=None, guest_names=None, request_id=None, notify_group=False):
+        if type(notify_group) is not bool:
+            raise ValueError('群内播报选项无效')
         user_id = identifier(user_id)
         if user_id != self.ctx.actor and (self.ctx.source in ('callback', 'simulator') or not self.ctx.can('activity.manage')):
             raise PermissionError('只能操作本人及本人的同行人员')
@@ -590,7 +592,10 @@ class Service:
         timestamp = stamp(self.clock())
         from .enrollment_receipts import begin, finish
         with connect(self.path, True) as db:
-            receipt = begin(db,self.ctx,request_id,['enroll',session['id'],guests,guest_names])
+            payload = ['enroll',session['id'],guests,guest_names]
+            if notify_group:
+                payload.append({'notify_group': True, 'bot_id': self.ctx.id, 'channel_id': self.ctx.channel_id})
+            receipt = begin(db,self.ctx,request_id,payload)
             # Re-read both policy and member state inside the same write transaction:
             # approval/group/level revocations cannot race an accepted registration.
             current_session = db.execute('SELECT * FROM sessions WHERE id=?', (session['id'],)).fetchone()

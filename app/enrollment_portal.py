@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import secrets
+from urllib.parse import urlencode
 
 from .db import connect, dumps, now, stamp
 from .password_auth import PasswordAuth
@@ -11,6 +12,12 @@ from .members import Members
 from .service import Service, day_value
 from .bot_capabilities import require_capability
 from .time_rules import bind_clock
+
+
+def public_enrollment_url(ctx):
+    """A group-safe entry point; the bot is a scope hint, never an identity."""
+    base = Service(ctx).config().get('public_base_url', '').rstrip('/')
+    return base + '/enroll?' + urlencode({'bot': ctx.id}) if base else ''
 
 
 class EnrollmentPortal:
@@ -98,7 +105,9 @@ class EnrollmentPortal:
             result.append(ctx)
         return result
 
-    def login(self, login_name, password, peer):
+    def login(self, login_name, password, peer, *, bot_id=None):
+        if bot_id is not None and (not isinstance(bot_id, str) or not re.fullmatch(r'[a-f0-9]{32}', bot_id)):
+            raise ValueError('报名机器人无效，请重新打开群内报名链接')
         name=str(login_name or '').strip().casefold()[:100]
         peer_hash=PasswordAuth._digest(str(peer)[:256]); account_hash=PasswordAuth._digest(name)
         cutoff=stamp(self.clock()-timedelta(minutes=10)); failed=False
@@ -120,7 +129,10 @@ class EnrollmentPortal:
                 contexts=self._destinations(row['user_id'])
                 if not contexts:
                     raise PermissionError('目前没有可用的报名机器人，请联系管理员')
-                result=self._issue(db,contexts[0],'password_session',24*60)
+                target = next((ctx for ctx in contexts if ctx.id == bot_id), None) if bot_id else contexts[0]
+                if target is None:
+                    raise PermissionError('该机器人暂不支持您的报名，请核对会员资料或使用其他报名机器人')
+                result=self._issue(db,target,'password_session',24*60)
         if failed:
             raise PermissionError('登录名、手机号或密码不正确')
         return result
@@ -148,6 +160,7 @@ class EnrollmentPortal:
             account=db.execute('SELECT login_name FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
         contexts=self._destinations(ctx.actor) if row['kind']=='password_session' else [ctx]
         return {'name':profile['name'],'bot_id':ctx.id,'bot_name':ctx.bot_name,'csrf_token':row['csrf_token'],
+                'can_announce':bool(self.platform.channel(ctx.channel_id)['webhook_url']),
                 'login_name':account['login_name'] if account else '', 'today':self.clock().date().isoformat(),
                 'bots':[{'id':c.id,'name':c.bot_name} for c in contexts],
                 'expires_at':row['expires_at']}
@@ -177,11 +190,16 @@ class EnrollmentPortal:
 
     def act(self, token, csrf, data):
         ctx,_=self.session(token,csrf)
-        if set(data)-{'action','request_id','day','venue_id','session_id','guests','guest_count'}:
+        if set(data)-{'action','request_id','day','venue_id','session_id','guests','guest_count','notify_group'}:
             raise ValueError('报名字段无效')
         action=data.get('action')
         if action not in ('enroll','cancel','cancel_guests'):
             raise ValueError('请选择报名或取消')
+        notify = data.get('notify_group',False)
+        if type(notify) is not bool or (notify and action != 'enroll'):
+            raise ValueError('群内播报选项无效')
+        if notify and not self.platform.channel(ctx.channel_id)['webhook_url']:
+            raise PermissionError('当前机器人无法向群发送消息，请选择静默报名')
         if type(data.get('venue_id')) is not int or type(data.get('session_id')) is not int:
             raise ValueError('请重新选择场地和场次')
         service=Service(ctx,self.clock)
@@ -200,14 +218,23 @@ class EnrollmentPortal:
         try:
             if action=='enroll':
                 count=data.get('guest_count',len(guests))
-                service.enroll(ctx.actor,'',guests=count,guest_names=guests or None,**selection)
+                result=service.enroll(ctx.actor,'',guests=count,guest_names=guests or None,notify_group=notify,**selection)
             elif action=='cancel':
                 service.cancel(ctx.actor,**selection)
             else:
                 service.cancel_guests(ctx.actor,guests,**selection)
         except ReplayedEnrollment:
-            pass
-        return {'message':'报名成功' if action=='enroll' else '已取消报名', **self.choices(token,selection['day'])}
+            result=service.registrations(selection['day'],selection['venue_id'],selection['session_id'],registration=True)
+        if notify:
+            from .messages import Outbox, registration_table, session_heading, enrollment_summary, enrollment_schedule_note
+            from .dialogue import render, Markup
+            session=result['sessions'][0]
+            owned=[r for r in result['registrations'] if r['user_id']==ctx.actor and r['status']=='active']
+            detail='\n\n'.join(part for part in (registration_table(owned),enrollment_summary(result,session,ctx),enrollment_schedule_note(result,ctx)) if part)
+            reply=render(ctx,'enrollment.success',heading=Markup(session_heading(session,selection['venue_id'],'报名成功')),table=Markup(detail))
+            Outbox(ctx).enqueue(reply,'web-enroll:'+ctx.actor+':'+selection['request_id'])
+        message=('报名成功，已提交群内播报' if notify else '报名成功 · 静默报名') if action=='enroll' else '已取消报名'
+        return {'message':message,'announcement_queued':notify, **self.choices(token,selection['day'])}
 
     def request_binding(self, token, csrf):
         ctx,row=self.session(token,csrf)
@@ -299,7 +326,7 @@ def mount_portal(app, platform, clock, root):
     @app.post('/member/login')
     def login(data:dict,request:Request):
         origin(request)
-        return signed(portal.login(data.get('login'),data.get('password'),request.client.host if request.client else 'unknown'),request)
+        return signed(portal.login(data.get('login'),data.get('password'),request.client.host if request.client else 'unknown',bot_id=data.get('bot_id')),request)
 
     @app.get('/member/session')
     def session(request:Request):

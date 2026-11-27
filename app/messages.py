@@ -150,6 +150,26 @@ def enrollment_example(ctx, session, venue_id=1):
     return command(ctx, '报名')
 
 
+def with_enrollment_link(reply, ctx):
+    """Add one public login link, retaining existing copy and list footers."""
+    from .bot_capabilities import supports
+    from .dialogue import render, link as form_link
+    from .enrollment_portal import public_enrollment_url
+    if not supports(ctx, 'enrollment'):
+        return reply
+    url = public_enrollment_url(ctx)
+    if not url:
+        return reply
+    hint = render(ctx, 'broadcast.web_enrollment', enroll_link=form_link('点击此处', url))
+    if isinstance(reply, ListReply):
+        key = 'enrollment:' + ctx.id
+        if any(k == key for k, _ in reply.guidance):
+            return ListReply(reply.body, [(k, text + '或 ' + hint if k == key else text) for k, text in reply.guidance])
+        return ListReply(reply.body, [*reply.guidance, ('enrollment-web:' + ctx.id, hint)])
+    body = str(reply).rstrip()
+    return body + ('或 ' if body.endswith(('。', '！', '!', '.')) else '\n\n') + hint
+
+
 def empty_roster(data):
     """An empty visible roster without an occupancy notice that needs showing."""
     sessions = data['sessions']

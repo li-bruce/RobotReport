@@ -36,7 +36,7 @@ VARIABLE_LABELS = {'greeting':'称呼','name':'姓名','person':'通知对象','
                   'event':'赛事名称','result':'处理结果','count':'人数','number':'编号','venue':'场地',
                   'date':'日期','start':'开始时间','end':'结束时间','level':'级别','gender':'性别','groups':'组别',
                   'names':'同行姓名','fields':'变更项目','field':'项目','decision':'审核结果','remaining':'保留的同行',
-                  'ai_hint':'AI入口','choices':'可选赛事','form_link':'本人表单链接','vacant':'正式空位'}
+                  'ai_hint':'AI入口','choices':'可选赛事','form_link':'本人表单链接','enroll_link':'网页报名链接','vacant':'正式空位'}
 
 
 def variable_label(key):
@@ -90,6 +90,7 @@ define('enrollment.not_enrolled', '本人尚未报名', '活动报名', '您本�
 define('enrollment.guests_cancelled', '取消指定同行', '活动报名', '已取消您代报名的 **{names}**（{count}人），其他报名保持不变。')
 define('broadcast.open', '每日活动邀请', '定时与主动通知', '{heading}\n\n今天也来活动一下吧！发送 {enroll_command} 即可报名。')
 define('broadcast.closing', '报名即将结束', '定时与主动通知', '{heading}\n\n报名即将结束，想参加的朋友请抓紧：{enroll_command}。')
+define('broadcast.web_enrollment', '播报中的网页报名入口', '定时与主动通知', '{enroll_link} 填写报名。')
 define('notice.approved', '注册审核通过', '定时与主动通知', '# 注册审核已通过\n\n{person}，欢迎加入 **{system_name}**！\n\n发送 {help_command}，看看我能帮您做什么。')
 define('notice.restored', '会员资格恢复', '定时与主动通知', '# 会员资格已恢复\n\n{person}，欢迎回来！发送 {help_command} 查看可用功能。')
 define('notice.rejected', '注册审核退回', '定时与主动通知', '# 注册审核未通过\n\n{person}，请联系会员管理员核对资料，再发送 {register_command} 重新申请。')
@@ -374,6 +375,7 @@ def preview(platform, user, bot_id, data):
                   heading=Markup('## 2026-11-18 · 主场地 · 第1场\n\n**17:30–20:30**'),
                   detail='当前资料已更新', content=Markup('〈业务结果〉'), table=Markup('〈名单表格〉'),
                   form_link=Markup('[确认本人资料](https://example.invalid/register)'),
+                  enroll_link=Markup('[点击此处](https://example.invalid/enroll?bot=example)'),
                   register_example=command(ctx,'注册 小林 女 5级'), edit_command=command(ctx,'修改资料'),
                   approve_command=command(ctx,'审核通过 申请12'), reject_command=command(ctx,'审核拒绝 申请12'),
                   pending_command=command(ctx,'待审核'), choose_command=command(ctx,'选择1'),

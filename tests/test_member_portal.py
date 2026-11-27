@@ -188,3 +188,80 @@ class MemberPortalTests(CoreFixture):
             day=(self.now.date()+timedelta(days=offset)).isoformat()
             self.assertEqual(self.post('enrollments',data|{'day':day}).status_code,400)
         self.assertEqual(self.s.registrations()['registrations'],[])
+
+    def test_public_entry_password_login_selects_the_requested_bot(self):
+        self.account()
+        target=self.bots[1]['id']
+        self.assertEqual(self.post('logout').status_code,200)
+        response=self.client.post('/member/login',json={'login':'member.one','password':'long-member-password','bot_id':target})
+        self.assertEqual(response.status_code,200,response.text)
+        self.csrf=response.json()['csrf_token']
+        profile=self.client.get('/member/session').json()
+        self.assertEqual(profile['bot_id'],target);self.assertEqual(profile['name'],'小李')
+        self.assertEqual(self.post('enrollments',self.selection()).status_code,200)
+        self.assertEqual({r['user_id'] for r in self.s.registrations()['registrations']},{'1001'})
+
+    def test_public_entry_cannot_choose_an_ineligible_or_unknown_bot(self):
+        self.account();self.assertEqual(self.post('logout').status_code,200)
+        self.platform.update(self.admin,self.bots[1]['id'],{'capabilities':['registration']})
+        for target in (self.bots[1]['id'],'f'*32):
+            response=self.client.post('/member/login',json={'login':'member.one','password':'long-member-password','bot_id':target})
+            self.assertEqual(response.status_code,403,response.text)
+        self.assertEqual(self.client.get('/member/session').status_code,403)
+        with connect(self.platform.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM member_web_tokens WHERE kind='password_session'").fetchone()[0],0)
+        response=self.client.post('/member/login',json={'login':'member.one','password':'long-member-password','bot_id':'invalid'})
+        self.assertEqual(response.status_code,400)
+
+    def test_same_public_link_keeps_two_members_separate(self):
+        self.account()
+        other=replace(self.member,actor='1002')
+        session=self.portal.exchange(self.portal.link(other).split('#')[1])
+        challenge=self.portal.request_binding(session['token'],session['csrf_token'])['command'].split()[-1]
+        self.portal.confirm_binding(other,challenge)
+        self.portal.save_account(session['token'],session['csrf_token'],'member.two','other-member-password')
+        with TestClient(self.app) as second:
+            for client,login,password,name in ((self.client,'member.one','long-member-password','小李'),(second,'member.two','other-member-password','球友1002')):
+                response=client.post('/member/login',json={'login':login,'password':password,'bot_id':self.bots[1]['id']})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertEqual(client.get('/member/session').json()['name'],name)
+                self.assertEqual(client.get('/member/session').json()['bot_id'],self.bots[1]['id'])
+            self.assertNotEqual(self.client.cookies.get('gather_member'),second.cookies.get('gather_member'))
+
+    def test_silent_web_booking_stays_in_roster_without_any_group_message(self):
+        from app.messages import Outbox
+        self.session();data=self.selection()
+        response=self.post('enrollments',data)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertFalse(response.json()['announcement_queued'])
+        self.assertIn('静默报名',response.json()['message'])
+        self.assertEqual(len(self.s.registrations()['registrations']),1)
+        self.assertEqual(Outbox(self.member).list(),[])
+        # A retry cannot retroactively turn a silent action into a group notice.
+        self.platform.save_channel(self.admin,self.member.id,{'webhook_url':'https://xz.wps.cn/api/v1/webhook/send?key=synthetic-web-notice'},self.member.channel_id)
+        self.assertEqual(self.post('enrollments',data|{'notify_group':True}).status_code,400)
+        self.assertEqual(Outbox(self.member).list(),[])
+
+    def test_checked_announcement_is_queued_once_and_guest_retries_are_idempotent(self):
+        from app.messages import Outbox
+        self.platform.save_channel(self.admin,self.member.id,{'webhook_url':'https://xz.wps.cn/api/v1/webhook/send?key=synthetic-web-notice'},self.member.channel_id)
+        self.session();data=self.selection()|{'notify_group':True,'guest_count':2}
+        for _ in range(2):
+            response=self.post('enrollments',data)
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertTrue(response.json()['announcement_queued'])
+        rows=Outbox(self.member).list()
+        self.assertEqual(len(rows),1)
+        self.assertIn('报名成功',rows[0]['text'])
+        self.assertIn('已报名 **3 人**',rows[0]['text'])
+        self.assertEqual(len(self.s.registrations()['registrations']),3)
+        self.assertEqual(self.post('enrollments',data|{'notify_group':False}).status_code,400)
+        self.assertEqual(len(Outbox(self.member).list()),1)
+
+    def test_announcement_validation_happens_before_booking(self):
+        self.session();data=self.selection()
+        self.assertFalse(self.client.get('/member/session').json()['can_announce'])
+        for value in ('true',1,None):
+            self.assertEqual(self.post('enrollments',data|{'notify_group':value}).status_code,400)
+        self.assertEqual(self.post('enrollments',data|{'notify_group':True}).status_code,403)
+        self.assertEqual(self.s.registrations()['registrations'],[])

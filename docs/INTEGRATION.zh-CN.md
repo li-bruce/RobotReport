@@ -167,6 +167,10 @@ AI 前缀请求 → 真实账号与可用业务上下文 → 结构化意图/有
 
 “手动报名”生成20分钟有效、单次使用的本人链接 `/enroll#…`。网页通过 `POST /member/exchange` 换取 HttpOnly、SameSite=Strict 会员 Cookie 与 CSRF 令牌；会员和管理员认证相互独立。写操作必须携带 `X-CSRF-Token`，并验证同源。
 
+定时播报使用可共享的 `/enroll?bot=<机器人编号>`，不携带用户身份或免登录令牌。`POST /member/login` 可传 `bot_id`，后端在密码验证后检查该会员是否能使用目标机器人；不会自动退回其他机器人。已有密码登录状态时，页面通过受 CSRF 保护的 `/member/bot` 进入链接指定的机器人。俱乐部前缀保留。
+
+网页报名可传严格布尔值 `notify_group`，默认 `false`。`true` 仅适用于报名，需当前机器人具备发送连接；报名回执排入该机器人的群队列，响应 `announcement_queued` 表示已提交发送。选择和目标机器人计入请求去重签名，重试不能追加同行、重复播报或改变原选择。静默报名仍计入现有定时名单，不改变播报规则。
+
 `GET /member/sessions?day=YYYY-MM-DD` 返回所选日期的全部可见主场次及明确选定的范围外替补场次，支持今日至未来366天，仅返回本人的报名明细。`POST /member/enrollments` 接收 `action`（enroll/cancel/cancel_guests）、日期、整数场地/场次ID、32位十六进制 `request_id`，以及可选同行姓名/人数。同一请求重试不重复追加同行；身份从登录会话获取，不接受请求指定用户。
 
 首次设置密码：`POST /member/account/request` 获取确认指令 → 同一用户在真实群回调确认 → `GET /member/account/status` → `POST /member/account` 保存登录名及密码。之后 `POST /member/login` 支持登录名或唯一登记手机号。密码散列保存，失败限流；密码登录会话可通过 `POST /member/bot` 切换符合本人条件的机器人。每次操作重检会员、机器人范围与用户条件、会籍和活动报名规则。
