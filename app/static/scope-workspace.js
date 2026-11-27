@@ -100,7 +100,7 @@ async function editBotScope(id,preset={}){
   const readPolicy=bindBotPolicy($('#bot-form'),bot.user_policy,attributes);
   const readTimeRules=bindTimeRules($('#bot-time-rules'),bot.capability_rules,{mode:'capabilities',capabilities:()=>[...$('#bot-form').querySelectorAll('[name="capabilities"]:checked')].map(el=>el.value)});
   $('#bot-form').querySelectorAll('[name="capabilities"]').forEach(el=>el.addEventListener('change',()=>readTimeRules.refresh()));
-  bindForm('bot-form',async(data,_form,context)=>{const result=await api(id?`/api/bots/${encodeURIComponent(id)}`:'/api/bots',{method:id?'PATCH':'POST',body:{name:data.get('name').trim(),active:id?data.has('active'):true,capabilities:capabilitiesToSave(bot,data),notification_types:data.getAll('notification_types'),...scopeBody(data,true),user_policy:readPolicy(),capability_rules:readTimeRules().filter(r=>r.capabilities.length)}});if(context!==state.epoch)return;closeModal();toast('机器人设置已保存。');await renderRoute();});
+  bindForm('bot-form',async(data,_form,context)=>{const result=await api(id?`/api/bots/${encodeURIComponent(id)}`:'/api/bots',{method:id?'PATCH':'POST',body:{name:data.get('name').trim(),active:id?data.has('active'):true,simple_login_enabled:data.has('simple_login_enabled'),capabilities:capabilitiesToSave(bot,data),notification_types:data.getAll('notification_types'),...scopeBody(data,true),user_policy:readPolicy(),capability_rules:readTimeRules().filter(r=>r.capabilities.length)}});if(context!==state.epoch)return;closeModal();toast('机器人设置已保存。');await renderRoute();});
 }
 
 function removeBot(id){

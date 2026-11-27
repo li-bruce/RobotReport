@@ -1,5 +1,5 @@
 'use strict';
-const drawerSections=[['basics','名称与功能'],['scope','服务范围'],['policy','用户条件'],['hours','开放时间'],['broadcast','定时播报'],['dialogue','回复文案']];
+const drawerSections=[['basics','名称与功能'],['scope','服务范围'],['manual','手动报名'],['policy','用户条件'],['hours','开放时间'],['broadcast','定时播报'],['dialogue','回复文案']];
 function feedbackControls(bot){
   const legacy={registration_result:'registration',registration_invite:'registration',member_profile:'member_notifications',role_change:'management',activity_open:'enrollment',activity_closing:'enrollment',activity_roster:'enrollment',occupancy:'enrollment',daily_event:'daily_events',large_event:'large_events'};
   const caps=new Set(botCapabilities(bot)),selected=new Set(bot.notification_types??Object.entries(legacy).filter(([,cap])=>caps.has(cap)).map(([key])=>key)),items=state.page.botNotifications||[];
@@ -18,6 +18,7 @@ async function openBotDrawer(card,section){
 function arrangeBotDrawer(card){
   const body=card.querySelector('[data-inline-settings]'),panels=body.querySelectorAll('.bot-inline-form>.bot-settings-grid>.bot-setting-panel');
   ['basics','scope','policy','hours'].forEach((id,index)=>{if(panels[index])panels[index].dataset.drawerPane=id;});
+  const manual=body.querySelector('.bot-manual-panel');if(manual)manual.dataset.drawerPane='manual';
   const broadcast=body.querySelector('.bot-broadcast-panel'),dialogue=body.querySelector('.bot-dialogue');if(broadcast)broadcast.dataset.drawerPane='broadcast';if(dialogue)dialogue.dataset.drawerPane='dialogue';
   body.querySelector('.robot-inline-utilities')?.remove();
   if(!card.dataset.drawerBound){
@@ -58,10 +59,10 @@ function feedbackFeature(bot){
 }
 
 // Creation uses the same settings controls, with one form and one save action.
-const botCreateSections=[['feedback','反馈通知'],['scope','场地与场次'],['policy','用户使用条件'],['hours','功能开放时间']];
+const botCreateSections=[['feedback','反馈通知'],['scope','场地与场次'],['manual','手动报名'],['policy','用户使用条件'],['hours','功能开放时间']];
 function botCreateMarkup(bot,slots){
   const enabled=new Set(botCapabilities(bot));
-  const panels={feedback:feedbackControls(bot),scope:scopeControls(bot,slots,{bot:true}),policy:botPolicyFields(bot.user_policy),hours:'<div id="bot-time-rules"></div>'};
+  const panels={feedback:feedbackControls(bot),scope:scopeControls(bot,slots,{bot:true}),manual:manualEnrollmentControls(bot),policy:botPolicyFields(bot.user_policy),hours:'<div id="bot-time-rules"></div>'};
   return `<form id="bot-form" class="bot-create-form"><div class="bot-create-basics">${field('机器人名称','name',bot.name||'','text','required maxlength="80"')}<fieldset class="robot-capability-field"><legend>业务组合</legend><div class="robot-capabilities">${botCapabilityCatalog().map(c=>`<label class="robot-capability"><input type="checkbox" name="capabilities" value="${attr(c.id)}"${enabled.has(c.id)?' checked':''}><span><strong>${e(c.name)}</strong></span></label>`).join('')}</div></fieldset>${bot.id?`<label class="check-label"><input type="checkbox" name="active"${isActive(bot.active)?' checked':''}>启用机器人</label>`:''}</div><div class="bot-drawer-layout bot-create-layout"><nav class="bot-drawer-nav" aria-label="新建机器人设置分类">${botCreateSections.map(([id,label])=>`<button type="button" id="bot-create-tab-${id}" data-create-section="${id}" aria-controls="bot-create-panel-${id}">${label}<span aria-hidden="true">›</span></button>`).join('')}</nav><label class="bot-drawer-mobile-nav">设置分类<select data-create-mobile>${botCreateSections.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label><div class="bot-drawer-content">${botCreateSections.map(([id,label])=>`<section id="bot-create-panel-${id}" class="bot-setting-panel" data-create-pane="${id}" aria-labelledby="bot-create-title-${id}"${id==='feedback'?'':' hidden'}><header><h3 id="bot-create-title-${id}">${label}</h3></header><div class="bot-setting-body">${panels[id]}</div></section>`).join('')}</div></div><footer class="bot-drawer-footer bot-create-footer"><div class="inline-error" role="alert"></div><div class="drawer-footer-actions">${btn('取消','modal-close','ghost')}<button type="submit" class="btn primary">${bot.id?'保存设置':'创建机器人'}</button></div></footer></form>`;
 }
 function bindBotCreatePanels(form){

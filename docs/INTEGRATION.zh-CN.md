@@ -173,7 +173,9 @@ AI 前缀请求 → 真实账号与可用业务上下文 → 结构化意图/有
 
 `GET /member/sessions?day=YYYY-MM-DD` 返回所选日期的全部可见主场次及明确选定的范围外替补场次，支持今日至未来366天，仅返回本人的报名明细。`POST /member/enrollments` 接收 `action`（enroll/cancel/cancel_guests）、日期、整数场地/场次ID、32位十六进制 `request_id`，以及可选同行姓名/人数。同一请求重试不重复追加同行；身份从登录会话获取，不接受请求指定用户。
 
-首次设置密码：`POST /member/account/request` 获取确认指令 → 同一用户在真实群回调确认 → `GET /member/account/status` → `POST /member/account` 保存登录名及密码。之后 `POST /member/login` 支持登录名或唯一登记手机号。密码散列保存，失败限流；密码登录会话可通过 `POST /member/bot` 切换符合本人条件的机器人。每次操作重检会员、机器人范围与用户条件、会籍和活动报名规则。
+`GET /member/login-options?bot_id=…` 仅返回机器人名称及 `simple_login_enabled`（默认 false）。`POST /member/simple-login` 接收 `name`、`phone`、可选 `bot_id`，须唯一匹配已审核会员并满足机器人条件。开关开启时可简化登录；关闭时，无密码者只能进入首次设置，已有密码者须密码登录。`POST /member/initial-password` 接收 `password` 和可选 `login`，验证会话、同源及 CSRF；有唯一登记手机号时自动作为账号，否则要求登录名。首次设置升级当前会话并撤销其他会话，禁止覆盖已有密码。报名接口实时校验密码要求与机器人策略。
+
+修改或重置已有密码使用`POST /member/account/request` 获取确认指令 → 同一用户在真实群回调确认 → `GET /member/account/status` → `POST /member/account` 保存登录名及密码。之后 `POST /member/login` 支持登录名或唯一登记手机号。密码散列保存，失败限流；简化登录会话仅可切换至也开启简化登录的机器人；密码登录会话可通过 `POST /member/bot` 切换符合本人条件的机器人。每次操作重检会员、机器人范围与用户条件、会籍和活动报名规则。
 
 机器人新增/修改支持 `notification_types`。通知配置为 null 时继承旧业务开关规则，显式列表则按类型独立启用。目录见 `/api/bot-capabilities` 的 notifications；announcement 固定开启。消息中心向全部有效连接群各发一次。后台名称与群内名称独立，不提供 aliases 属性。机器人及群身份仅由回调凭据和通道绑定确认。
 

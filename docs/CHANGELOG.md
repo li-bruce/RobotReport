@@ -1,5 +1,10 @@
 # Changes
 
+## v1.0 · 2026-11-27 · Per-bot member login
+
+- Add an optional simplified name-and-phone login setting under each bot's manual enrollment panel. Keep it off by default.
+- Require first-time password setup when disabled; support optional initial passwords when enabled, phone-based accounts, and existing-password recovery through group confirmation. Enforce live policy, membership and club boundaries on the server.
+
 ## v1.0 · 2026-11-27 · Web enrollment from daily notices
 
 - Add one shareable web enrollment link to each eligible scheduled notice. Members sign in as themselves and enter the issuing bot's permitted scope.

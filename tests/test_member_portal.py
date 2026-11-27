@@ -15,6 +15,10 @@ from tests.test_core import CoreFixture, TOKEN
 class MemberPortalTests(CoreFixture):
     def setUp(self):
         super().setUp()
+        # Existing portal cases exercise optional-password operation. Separate
+        # login-policy tests cover the default mandatory-password setting.
+        for bot in self.bots:
+            self.platform.update(self.admin,bot['id'],{'simple_login_enabled':True})
         self.s.update_config({'public_base_url':'http://localhost'})
         self.portal=EnrollmentPortal(self.platform,self.clock)
         self.app=create_app(self.temp.name,TOKEN,start_scheduler=False,live=False,clock=self.clock,env_file='-')
