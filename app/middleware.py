@@ -51,7 +51,7 @@ class BoundaryMiddleware:
                 return await JSONResponse({'detail': str(exc)}, 403)(scope, receive, send)
             except ValueError as exc:
                 return await JSONResponse({'detail': str(exc)}, 400)(scope, receive, send)
-        event_video=scope['method']=='POST' and re.fullmatch(r'/api/tournaments/\d+/media',path) and 'multipart/form-data' in headers.get('content-type','')
+        event_video=scope['method']=='POST' and (re.fullmatch(r'/api/tournaments/\d+/media',path) or path=='/member/daily-media') and 'multipart/form-data' in headers.get('content-type','')
         limit = (100*1024*1024+65536 if event_video else 4*1024*1024 if path == '/member/avatar' and scope['method']=='POST' else
                  self.upload_limit if 'multipart/form-data' in headers.get('content-type', '') else 65536)
         length = headers.get('content-length', '')

@@ -8,9 +8,10 @@ let recordKind='',avatarVersion=0;
 let bookingVersion=0,activityVersion=0,matchVersion=0,activityRows=[],matchRows=[],activeView='booking',mutating=false,pendingAction=null;
 function message(text,ok=false){q('#status').textContent=text;q('#status').classList.toggle('success',ok);}
 async function api(path,body,raw=false){
+  const multipart=body instanceof FormData;
   const response=await fetch(local('/member/'+path),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',
-    headers:{'Content-Type':raw?'application/octet-stream':'application/json',...(member?.csrf_token?{'X-CSRF-Token':member.csrf_token}:{})},
-    ...(body===undefined?{}:{body:raw?body:JSON.stringify(body)})});
+    headers:{...(!multipart?{'Content-Type':raw?'application/octet-stream':'application/json'}:{}),...(member?.csrf_token?{'X-CSRF-Token':member.csrf_token}:{})},
+    ...(body===undefined?{}:{body:raw||multipart?body:JSON.stringify(body)})});
   const result=await response.json();if(!response.ok){const error=new Error(result.detail||'操作失败，请重试');error.status=response.status;throw error;}return result;
 }
 async function busy(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}finally{button.disabled=false;}}
@@ -139,4 +140,5 @@ q('#copy-command').onclick=async()=>{try{await navigator.clipboard.writeText(q('
 q('#check-binding').onclick=()=>busy(q('#check-binding'),async()=>{try{const result=await api('account/status');if(!result.confirmed)throw new Error('尚未收到确认，请在群里由本人发送指令');q('#recovery-form').hidden=false;q('#binding-command').hidden=true;q('#recovery-error').textContent='';}catch(error){q('#recovery-error').textContent=error.message;}});
 q('#recovery-form').onsubmit=event=>{event.preventDefault();busy(event.submitter,async()=>{try{const data=new FormData(event.target);if(data.get('password')!==data.get('repeat'))throw new Error('两次输入的密码不一致');await api('account',{login:'',password:data.get('password')});event.target.reset();q('#recovery-form').hidden=true;await loadMember();message('密码已重设',true);}catch(error){q('#recovery-error').textContent=error.message;}});};
 installMemberArchive();
+installDailyMedia();
 initialize();

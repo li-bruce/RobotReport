@@ -222,3 +222,14 @@ Create a daily event with `format="match_sequence"`; `options.discipline` defaul
 - `GET /api/tournaments/{id}/archive`、`PATCH /api/media/{id}/metadata` 由赛事负责人或赛事管理员操作，编辑带expected_version。
 
 默认participants为本赛事人员可见，club为同俱乐部已审核会员可见。个人收录不扩大原素材访问范围。个人密码为8至1024字符，旧密码哈希继续有效。
+
+## 日常素材
+
+- GET /member/daily-media/options：day、venue_id选择日期场地，返回本人组别、场次选项与自动标签。
+- GET /member/daily-media：按tag、kind、date_from、date_to、group_id、offset、limit筛选。
+- POST /member/daily-media：multipart文件与day、venue_id、session_id、caption、tags、visibility、request_id。先验证会员会话和CSRF，再解析文件；同一文件重试沿用32位小写十六进制request_id。
+- POST /member/daily-media/{id}：本人或管理者提交caption、自定义tags、visibility、expected_version。
+- POST /member/daily-media/{id}/remove：隐藏上传及收录入口，保留底层历史存储。
+- 原尺寸、预览、视频Range、个人收录复用现有会员媒体接口。
+
+visibility为groups（有组默认）、owner（无组默认）、club。组别与活动标签由可信会员/场次数据冻结，个人收录不扩大权限，普通消息附件不混入日常相册。

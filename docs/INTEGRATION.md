@@ -223,3 +223,14 @@ Personal endpoints: `/member/overview`, `activities`, `matches`, `events`, `prof
 - `GET /api/tournaments/{id}/archive` and `PATCH /api/media/{id}/metadata`: event management only; metadata writes accept `expected_version`.
 
 Default visibility is `participants`; `club` permits approved members in the same club. Collections never grant extra source access. Member passwords require 8 to 1024 characters; existing hashes remain valid.
+
+## Daily albums
+
+- GET /member/daily-media/options: day and venue_id select trusted groups, venue/session options and automatic label preview.
+- GET /member/daily-media: tag, kind, date_from, date_to, group_id, offset, limit filters.
+- POST /member/daily-media: multipart file, optional day, venue_id, session_id, caption, tags, visibility, request_id. Identity and CSRF are verified before multipart parsing. Keep the same 32-character lowercase hex request ID per file when retrying.
+- POST /member/daily-media/{id}: owner/manager updates caption, custom tags, visibility and expected_version.
+- POST /member/daily-media/{id}/remove: owner/manager hides an upload and its collection entries; historical storage remains.
+- Content, thumbnails, byte ranges and personal collections use existing member media endpoints.
+
+Visibility: groups (default when grouped), owner (default without a group), or club. Groups and activity labels are trusted snapshots. Collections grant no additional access; ordinary announcements are excluded.

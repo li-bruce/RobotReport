@@ -504,6 +504,46 @@ def mount_portal(app, platform, clock, root):
     def member_collection(request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24):
         return archive(request).library(collected=True,tag=tag,kind=kind,offset=offset,limit=limit)
 
+    def daily_manager(request,write=False):
+        from .daily_media import DailyMedia
+        owner=archive(request,write=write)
+        return DailyMedia(owner.ctx,clock,owner)
+
+    @app.get('/member/daily-media/options')
+    def daily_media_options(request:Request,day:str=None,venue_id:int=None):
+        return daily_manager(request).options(day,venue_id)
+
+    @app.get('/member/daily-media')
+    def daily_media_list(request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24,date_from:str='',date_to:str='',group_id:int=None):
+        return archive(request).library(daily=True,tag=tag,kind=kind,offset=offset,limit=limit,date_from=date_from,date_to=date_to,group_id=group_id)
+
+    @app.post('/member/daily-media')
+    async def upload_daily_media(request:Request):
+        # Authenticate before Starlette parses or spools any multipart bytes.
+        manager=daily_manager(request,write=True)
+        from starlette.datastructures import UploadFile
+        from pathlib import Path
+        from .media import MAX_BYTES,MAX_EVENT_BYTES
+        async with request.form(max_files=1,max_fields=10) as form:
+            if set(form)-{'file','day','venue_id','session_id','caption','tags','visibility','request_id'}:
+                raise ValueError('日常素材字段无效')
+            file=form.get('file')
+            if not isinstance(file,UploadFile):raise ValueError('请选择照片或视频')
+            suffix=Path(file.filename or '').suffix.lower()
+            if suffix not in ('.png','.jpg','.jpeg','.webp','.mp4','.webm'):raise ValueError('日常相册支持照片和MP4/WebM视频')
+            data={key:value for key,value in form.items() if key!='file'}
+            manager._data(data)
+            content=await file.read((MAX_EVENT_BYTES if suffix in ('.mp4','.webm') else MAX_BYTES)+1)
+            return manager.save(file.filename,content,data)
+
+    @app.post('/member/daily-media/{media_id}')
+    def edit_daily_media(media_id:str,data:dict,request:Request):
+        return daily_manager(request,write=True).metadata(media_id,data)
+
+    @app.post('/member/daily-media/{media_id}/remove')
+    def remove_daily_media(media_id:str,request:Request):
+        return daily_manager(request,write=True).remove(media_id)
+
     @app.post('/member/media/{media_id}/collection')
     def collect_media(media_id:str,data:dict,request:Request):
         return archive(request,write=True).collect(media_id,data)

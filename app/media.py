@@ -6,7 +6,7 @@ import re
 import secrets
 import uuid
 import zipfile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from .db import connect, stamp, now, audit
 from .security import digest
 from .service import Service
@@ -31,7 +31,8 @@ def validate_file(filename, content):
                     raise ValueError('图片类型或像素尺寸不符合限制')
                 picture.load()
                 # Re-encode to discard trailing HTML, metadata and active polyglot data.
-                picture = picture.convert('RGB' if picture.format == 'JPEG' else 'RGBA')
+                picture = ImageOps.exif_transpose(picture)
+                picture = picture.convert('RGB' if image_types[suffix] == 'JPEG' else 'RGBA')
                 output = io.BytesIO()
                 picture.save(output, format=image_types[suffix])
                 content = output.getvalue()

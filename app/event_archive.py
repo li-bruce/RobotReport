@@ -51,6 +51,8 @@ class EventArchive:
               PRIMARY KEY(scope_id,user_id,media_id,tag));
             CREATE INDEX IF NOT EXISTS member_media_tag_lookup ON member_media_tags(scope_id,user_id,tag,media_id);
             ''')
+            from .daily_media import ensure_schema
+            ensure_schema(db)
 
     def event(self,event_id,*,manage=False,allow_club=False):
         if event_id not in self._events:self._events[event_id]=self.engine.get(event_id)
@@ -72,14 +74,20 @@ class EventArchive:
 
     def get(self,media_id,*,manage=False):
         row=self.media.get(media_id)
-        if row['tournament_id'] is None:raise PermissionError('此附件不是赛事资料')
+        source=None
+        if row['tournament_id'] is None:
+            from .daily_media import DailyMedia
+            source=DailyMedia(self.ctx,self.clock,self).entry(media_id,manage)
         with connect(self.ctx.db_path) as db:
             meta=db.execute('SELECT * FROM event_media_meta WHERE media_id=?',(media_id,)).fetchone()
         meta=dict(meta) if meta else {'visibility':'participants','captured_at':'','sha256':'','version':0}
-        event=self.event(row['tournament_id'],manage=manage,allow_club=not manage and meta['visibility']=='club')
+        event=source or self.event(row['tournament_id'],manage=manage,allow_club=not manage and meta['visibility']=='club')
         return row|meta, event
 
     def metadata(self,media_id,data):
+        if self.media.get(media_id)['tournament_id'] is None:
+            from .daily_media import DailyMedia
+            return DailyMedia(self.ctx,self.clock,self).metadata(media_id,data)
         if not isinstance(data,dict) or set(data)-{'tags','caption','visibility','captured_at','expected_version'}:
             raise ValueError('素材信息字段无效')
         row,event=self.get(media_id,manage=True)
@@ -116,7 +124,13 @@ class EventArchive:
                            (self.ctx.scope_id,self.ctx.actor,media_id)).fetchone()
             personal=[r[0] for r in db.execute('SELECT tag FROM member_media_tags WHERE scope_id=? AND user_id=? AND media_id=? ORDER BY tag',
                                              (self.ctx.scope_id,self.ctx.actor,media_id))]
+        daily=event['kind']=='daily_media'
         return result|{'event_title':event['title'],'event_kind':event['kind'],'event_date':event['date'],
+                       'source_kind':'daily' if daily else 'event',
+                       **({'owner_name':event['owner_name'],'auto_tags':event['auto_tags'],
+                           'custom_tags':[tag for tag in labels if tag not in event['auto_tags']],
+                           'groups':event['groups'],'venue_name':event['venue_name'],'session':event['snapshot'],
+                           'can_manage':event['can_manage']} if daily else {}),
                        'tags':labels,'collected':bool(own),'personal_tags':personal,'note':own['note'] if own else '',
                        'collected_at':own['created_at'] if own else '',
                        'url':f'/member/media/{media_id}/content','thumbnail_url':f'/member/media/{media_id}/thumbnail' if row['kind']=='image' else ''}
@@ -138,13 +152,29 @@ class EventArchive:
             else:db.execute('DELETE FROM member_media_collection WHERE scope_id=? AND user_id=? AND media_id=?',key)
         return {'message':'已收录到个人历史' if selected else '已移出个人历史','item':self.record(media_id)}
 
-    def library(self,event_id=None,*,collected=False,tag='',kind='',offset=0,limit=24):
+    def library(self,event_id=None,*,collected=False,daily=False,tag='',kind='',offset=0,limit=24,date_from='',date_to='',group_id=None):
         if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=60:raise ValueError('分页参数无效')
         if kind not in ('','image','video','file'):raise ValueError('素材类型无效')
         labels=tags(tag)
-        if event_id is None and not collected:raise ValueError('请选择赛事或我的收录')
+        if event_id is None and not collected and not daily:raise ValueError('请选择赛事、日常相册或我的收录')
+        from .service import day_value
+        for value in (date_from,date_to):
+            if value:day_value(value)
+        if date_from and date_to and date_from>date_to:raise ValueError('开始日期不能晚于结束日期')
+        if group_id is not None and (type(group_id) is not int or group_id<1):raise ValueError('组别无效')
         if event_id is not None:self.event(event_id,allow_club=True)
-        query="SELECT m.id,m.tournament_id,COALESCE(meta.visibility,'participants') AS visibility FROM media m LEFT JOIN event_media_meta meta ON meta.media_id=m.id WHERE m.tournament_id IS NOT NULL";values=[]
+        query="""SELECT m.id,m.tournament_id,COALESCE(meta.visibility,'participants') AS visibility FROM media m
+            LEFT JOIN event_media_meta meta ON meta.media_id=m.id LEFT JOIN daily_media d ON d.media_id=m.id
+            WHERE (m.tournament_id IS NOT NULL OR (d.scope_id=? AND d.status='active' AND
+              (?=1 OR d.owner_id=? OR meta.visibility='club' OR (meta.visibility='groups' AND EXISTS(
+                SELECT 1 FROM daily_media_groups dg JOIN member_group_links mg ON mg.group_id=dg.group_id
+                WHERE dg.media_id=m.id AND mg.chat_id=? AND mg.user_id=?)))))"""
+        values=[self.ctx.scope_id,int(self.ctx.can('event.manage')),self.ctx.actor,self.ctx.scope_id,self.ctx.actor]
+        if daily:query+=' AND d.media_id IS NOT NULL'
+        if date_from:query+=' AND COALESCE(d.activity_date,SUBSTR(m.created_at,1,10))>=?';values.append(date_from)
+        if date_to:query+=' AND COALESCE(d.activity_date,SUBSTR(m.created_at,1,10))<=?';values.append(date_to)
+        if group_id is not None:
+            query+=' AND EXISTS(SELECT 1 FROM daily_media_groups filter_group WHERE filter_group.media_id=m.id AND filter_group.group_id=?)';values.append(group_id)
         if event_id is not None:query+=' AND m.tournament_id=?';values.append(event_id)
         if collected:
             query+=' AND EXISTS(SELECT 1 FROM member_media_collection c WHERE c.media_id=m.id AND c.scope_id=? AND c.user_id=?)'
@@ -157,7 +187,9 @@ class EventArchive:
         with connect(self.ctx.db_path) as db:candidates=list(db.execute(query+' ORDER BY m.created_at DESC,m.id',values))
         ids=[]
         for row in candidates:
-            try:self.event(row['tournament_id'],allow_club=row['visibility']=='club');ids.append(row['id'])
+            try:
+                if row['tournament_id'] is not None:self.event(row['tournament_id'],allow_club=row['visibility']=='club')
+                ids.append(row['id'])
             except (PermissionError,ValueError):continue
         facets=set()
         with connect(self.ctx.db_path) as db:
