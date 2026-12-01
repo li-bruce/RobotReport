@@ -207,13 +207,15 @@ class Commands:
         if message.text in ('连接', '连接测试'):
             return self.say('entry.connected')
         text, selection = parse_selection(message.text or '帮助', venue_id or self.ctx.default_venue_id, today=self.clock().date())
+        onsite = text.startswith('现场报名')
+        if onsite:text=text[2:]
         automatic_enrollment = (venue_id is None and not re.search(rf'场地\s*{NUMBER}', message.text)
                                 and not selection['at'] and not selection['number']
                                 and bool(re.match(r'^报名(?:$|\+|\s|[,，])', text)))
         venue_id = selection['venue_id']
         if message.text:
             external = text.startswith('报名') or bool(selection['at'] or selection['number']) and (text == '名单' or text.startswith('取消'))
-            if not automatic_enrollment:
+            if not automatic_enrollment and text not in ('我的主页','个人主页','会员主页','个人中心','手动报名'):
                 self.service.venue(venue_id, external=external)
             self.require_command_capabilities(text)
         members = Members(self.ctx, self.clock)
@@ -222,6 +224,12 @@ class Commands:
         self.reply_name = member.get('name') or name
         if not message.text:
             return entry(self.ctx, member, name=name)
+        if text in ('我的主页','个人主页','会员主页','个人中心','手动报名'):
+            member=members.require_approved(allow_admin=False,bot_access=False)
+            from .enrollment_portal import EnrollmentPortal
+            from .security import Platform
+            portal=EnrollmentPortal(Platform(self.ctx.platform_root),self.clock)
+            return self.say('enrollment.manual' if text=='手动报名' else 'member.home',name=member['name'],form_link=form_link('选择报名场次' if text=='手动报名' else '我的主页',portal.link(self.ctx,page='enroll' if text=='手动报名' else 'me')))
         if text=='补全资料':
             text='修改资料' if member['status']=='approved' else '注册'
         if text in PROFILE_FORM_COMMANDS and member['status'] != 'approved':
@@ -429,6 +437,9 @@ class Commands:
             guests = int(match[1] or 0)
             if automatic_enrollment:
                 selection['venue_id'] = None
+            if onsite:
+                current=self.service.resolve_session(**selection,registration=True,available_only=True,onsite=True)
+                selection['session_id']=current['id'];selection['venue_id']=current['venue_id']
             data = self.service.enroll(self.ctx.actor, name, guests, **selection, guest_names=guest_names)
             session = data['sessions'][0]
             venue_id = session['venue_id']
@@ -529,6 +540,12 @@ class Commands:
             result = tournaments.score(event['id'], parsed_score['number'], parsed_score.get('outcome') or parsed_score['scores'],
                 (expected or {}).get('match_version', match['version']), venue_id, by_number=True)
             return tournaments.describe(result['id'])
+        sequence_view=re.fullmatch(r'(?:(.+?)[,，]\s*)?(下一轮|下一页|后续对战|上一轮|上一页)',text)
+        if sequence_view:
+            event=(self.event_by_name(sequence_view[1].strip(),venue_id,selection['day']) if sequence_view[1] else self.current_daily(selection))
+            self.require_event(event)
+            if event['format']!='match_sequence':raise ValueError('下一轮查看用于对战序列；其他赛事请发送 对战表')
+            return tournaments.describe(event['id'],page_action='previous' if sequence_view[2] in ('上一轮','上一页') else 'next')
         event_action = re.fullmatch(r'(.+?)[,，]\s*(对战表|比分|积分表|我的赛程|规则|说明|暂停比赛|暂停|继续比赛|恢复比赛|晋级|关闭比赛|关闭|删除比赛|取消活动)', text)
         if event_action:
             event = self.event_by_name(event_action[1].strip(), venue_id, selection['day'])

@@ -27,7 +27,7 @@ function settingsPanel(title,description,body,extra=''){
   return `<section class="bot-setting-panel ${extra}"><header><h3>${e(title)}</h3>${description?`<p>${e(description)}</p>`:''}</header><div class="bot-setting-body">${body}</div></section>`;
 }
 function uniqueBotFields(html,id){return html.replace(/\b(id|for)="f-([^"]+)"/g,(_,key,name)=>`${key}="f-${attr(id)}-${name}"`);}
-function manualEnrollmentControls(bot){return `<label class="check-label"><input type="checkbox" name="simple_login_enabled"${bot.simple_login_enabled?' checked':''}>开启简化登录</label><p class="caption">开启后，会员可用登记姓名和手机号登录，密码选填。关闭后，首次登录须设置密码；已有密码时使用密码登录。</p><p class="caption">仅对已开启的报名业务生效。</p>`;}
+function manualEnrollmentControls(bot){return `<label class="check-label"><input type="checkbox" name="simple_login_enabled"${bot.simple_login_enabled?' checked':''}>开启简化登录</label><p class="caption">允许本机器人服务的会员用姓名和手机号登录会员主页，密码选填；如无其他已开启入口，首次需设置密码。</p><p class="caption">仅对已开启的报名业务生效。</p>`;}
 function inlineBotForm(bot,slots){
   const enabled=new Set(botCapabilities(bot));
   const basics=field('机器人名称','name',bot.name,'text','required maxlength="80"')+`<label class="check-label"><input type="checkbox" name="active"${isActive(bot.active)?' checked':''}>启用机器人</label><fieldset class="robot-capability-field"><legend>业务功能</legend><div class="robot-capabilities">${botCapabilityCatalog().map(c=>`<label class="robot-capability"><input type="checkbox" name="capabilities" value="${attr(c.id)}"${enabled.has(c.id)?' checked':''}><span><strong>${e(c.name)}</strong></span></label>`).join('')}${feedbackFeature(bot)}</div></fieldset>`;

@@ -168,15 +168,9 @@ Use synthetic state for callback/API tests. A test bot inside production shares 
 
 `手动报名` returns a single-use, 20-minute personal link to `/enroll`. The browser exchanges its URL fragment at `POST /member/exchange`; the server sets an HttpOnly, SameSite=Strict member cookie and returns a CSRF token. Member and admin authentication are separate. All member mutations require `X-CSRF-Token` and a same-origin request.
 
-Scheduled notices use a shareable `/enroll?bot=<bot-id>` entry without a user identity or bearer token. `POST /member/login` accepts optional `bot_id`; after password verification, the server checks that member's eligibility for the requested bot without falling back to another scope. Existing password sessions select it through CSRF-protected `/member/bot`. Club prefixes remain intact.
-
 Web enrollments accept strict boolean `notify_group`, defaulting to `false`. Opting in queues an acknowledgement to the selected bot's group and requires an outgoing connection; `announcement_queued` indicates queue acceptance. The choice and destination are included in the request signature, preventing retries from appending guests, duplicating notices or changing the original choice. Silent bookings remain in scheduled rosters; announcement schedules are unchanged.
 
 `GET /member/sessions?day=YYYY-MM-DD` lists all permitted primary and selected external-substitute sessions for that day (today through 366 days ahead), including the member's own entries. `POST /member/enrollments` accepts `action` (`enroll`, `cancel`, `cancel_guests`), `day`, integer `venue_id` and `session_id`, a 32-hex `request_id`, optional `guests` and `guest_count`. The actor comes from the session; caller-supplied identities are rejected. Identical retries are atomic and do not append guests again.
-
-`GET /member/login-options?bot_id=…` exposes only the bot's name and `simple_login_enabled` flag (default false). `POST /member/simple-login` takes `name`, `phone`, and optional `bot_id`; it requires a unique approved membership match and the bot's current eligibility. Enabled bots issue a short-lived simplified session; disabled bots permit only initial password setup if no account exists and reject passwordless access to existing accounts. `POST /member/initial-password` accepts `password` and optional `login`, with the session cookie and CSRF header. The unique registered phone becomes the login name unless a custom name is needed. First setup upgrades the session and revokes other member sessions; it cannot overwrite an existing password. Business endpoints enforce required setup and live bot policy.
-
-Changing or resetting an existing password uses `POST /member/account/request`, a confirmation sent by the same user through an authenticated bot callback, `GET /member/account/status`, then `POST /member/account` with `login` and `password`. Login uses `POST /member/login`; passwords are hashed and login failures rate-limited. Simplified sessions may switch only to other bots with simplified login enabled. Password-authenticated sessions can switch eligible bots using `POST /member/bot`. Recheck current membership, bot policy, scope and enrollment rules on every operation.
 
 Bot create/update accepts `notification_types`. Null preserves legacy capability-derived delivery; an explicit list enables individual notification categories. `/api/bot-capabilities` returns the categories. Announcements are mandatory and reach every active connected group once. Backend and group display names are independent; there is no aliases property. Callback credentials and channel bindings identify the robot and group.
 
@@ -206,3 +200,14 @@ Create a daily event with `format="match_sequence"`; `options.discipline` defaul
 ### Group-local robot suggestions
 
 When an authenticated group command cannot enroll, eligible alternatives are selected only from active command-receiving robots in the same physical `chat_id`. Shared membership and identity observations in other groups do not expand this list. User conditions, capability windows, venue/session scope, activity eligibility and membership validity still apply. If no local robot is eligible, the original guidance remains. Suggestions do not forward commands or enroll the member. Direct use of another group and authenticated web enrollment keep their existing shared-membership behavior.
+
+
+### Unified member workspace
+
+`/me` and `/enroll` share one responsive club member home. Legacy `bot_id` entry hints remain accepted but never select an identity or scope; `/member/bot` is a compatibility no-op. Login eligibility for name-and-phone authentication follows enabled enrollment bots whose user conditions the member satisfies. The page does not select a robot.
+
+`GET /member/sessions` merges configured activities. Booking resolves a primary owner or an explicitly allowed external-reserve route; explicit slot ownership outranks unrestricted management bots. `member_portal_routes` pins each member/request destination while original transactional receipts prevent duplicate guests and announcements. The client cannot submit robot IDs. Optional `onsite: true` accepts only a currently running session today.
+
+Personal endpoints: `/member/overview`, `activities`, `matches`, `events`, `profile`, `avatar`. Profile POST accepts name, gender, phone, level, group_ids and show_level; reviewed fields use the existing application queue. Avatar POST accepts raw PNG/JPEG/WebP up to 4 MiB; normalized images are served only to their owner. `/member/password` verifies current_password before changing password. First setup uses initial-password; existing group-confirmed recovery remains available. Mutations verify same origin, session membership and CSRF.
+
+`/public/enrollment-qr.png` encodes the shared club `/enroll` URL, without member credentials. Only daily opening reminders include the image. Match sequences page ten games using each member's persistent view cursor. Preview never scores a game, completed history remains intact, and coverage repeats in new cycles.

@@ -150,7 +150,7 @@ def enrollment_example(ctx, session, venue_id=1):
     return command(ctx, '报名')
 
 
-def with_enrollment_link(reply, ctx):
+def with_enrollment_link(reply, ctx, *, qr=False):
     """Add one public login link, retaining existing copy and list footers."""
     from .bot_capabilities import supports
     from .dialogue import render, link as form_link
@@ -161,6 +161,9 @@ def with_enrollment_link(reply, ctx):
     if not url:
         return reply
     hint = render(ctx, 'broadcast.web_enrollment', enroll_link=form_link('点击此处', url))
+    if qr:
+        base=url.rsplit('/enroll',1)[0]
+        hint+='\n\n![扫码报名]('+base+'/public/enrollment-qr.png)'
     if isinstance(reply, ListReply):
         key = 'enrollment:' + ctx.id
         if any(k == key for k, _ in reply.guidance):

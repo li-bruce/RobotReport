@@ -167,15 +167,9 @@ AI 前缀请求 → 真实账号与可用业务上下文 → 结构化意图/有
 
 “手动报名”生成20分钟有效、单次使用的本人链接 `/enroll#…`。网页通过 `POST /member/exchange` 换取 HttpOnly、SameSite=Strict 会员 Cookie 与 CSRF 令牌；会员和管理员认证相互独立。写操作必须携带 `X-CSRF-Token`，并验证同源。
 
-定时播报使用可共享的 `/enroll?bot=<机器人编号>`，不携带用户身份或免登录令牌。`POST /member/login` 可传 `bot_id`，后端在密码验证后检查该会员是否能使用目标机器人；不会自动退回其他机器人。已有密码登录状态时，页面通过受 CSRF 保护的 `/member/bot` 进入链接指定的机器人。俱乐部前缀保留。
-
 网页报名可传严格布尔值 `notify_group`，默认 `false`。`true` 仅适用于报名，需当前机器人具备发送连接；报名回执排入该机器人的群队列，响应 `announcement_queued` 表示已提交发送。选择和目标机器人计入请求去重签名，重试不能追加同行、重复播报或改变原选择。静默报名仍计入现有定时名单，不改变播报规则。
 
 `GET /member/sessions?day=YYYY-MM-DD` 返回所选日期的全部可见主场次及明确选定的范围外替补场次，支持今日至未来366天，仅返回本人的报名明细。`POST /member/enrollments` 接收 `action`（enroll/cancel/cancel_guests）、日期、整数场地/场次ID、32位十六进制 `request_id`，以及可选同行姓名/人数。同一请求重试不重复追加同行；身份从登录会话获取，不接受请求指定用户。
-
-`GET /member/login-options?bot_id=…` 仅返回机器人名称及 `simple_login_enabled`（默认 false）。`POST /member/simple-login` 接收 `name`、`phone`、可选 `bot_id`，须唯一匹配已审核会员并满足机器人条件。开关开启时可简化登录；关闭时，无密码者只能进入首次设置，已有密码者须密码登录。`POST /member/initial-password` 接收 `password` 和可选 `login`，验证会话、同源及 CSRF；有唯一登记手机号时自动作为账号，否则要求登录名。首次设置升级当前会话并撤销其他会话，禁止覆盖已有密码。报名接口实时校验密码要求与机器人策略。
-
-修改或重置已有密码使用`POST /member/account/request` 获取确认指令 → 同一用户在真实群回调确认 → `GET /member/account/status` → `POST /member/account` 保存登录名及密码。之后 `POST /member/login` 支持登录名或唯一登记手机号。密码散列保存，失败限流；简化登录会话仅可切换至也开启简化登录的机器人；密码登录会话可通过 `POST /member/bot` 切换符合本人条件的机器人。每次操作重检会员、机器人范围与用户条件、会籍和活动报名规则。
 
 机器人新增/修改支持 `notification_types`。通知配置为 null 时继承旧业务开关规则，显式列表则按类型独立启用。目录见 `/api/bot-capabilities` 的 notifications；announcement 固定开启。消息中心向全部有效连接群各发一次。后台名称与群内名称独立，不提供 aliases 属性。机器人及群身份仅由回调凭据和通道绑定确认。
 
@@ -205,3 +199,14 @@ Create a daily event with `format="match_sequence"`; `options.discipline` defaul
 ### 当前群内的机器人推荐
 
 群内报名受限时，只从可信回调所属 `chat_id` 中启用且接收指令的机器人筛选替代项。跨群会员资格及历史身份观察不扩大推荐范围；用户条件、功能开放时间、场地场次、活动资格和会籍有效期继续校验。本群无合适机器人时保留原有引导。推荐不转发指令、不代用户报名；直接在其他群使用及网页报名沿用原有共享会员规则。
+
+
+### 统一会员主页
+
+`/me` 和 `/enroll` 共用手机/桌面会员界面。登录身份属于当前俱乐部，旧bot_id入口提示兼容但不决定业务范围；`/member/bot` 不再切换身份。满足本人使用条件的报名机器人开启简化登录后，本人可凭姓名、手机号进入。页面无需选择机器人。
+
+`GET /member/sessions` 合并场次。提交报名时，明确场次主负责优先，否则按已配置范围外替补办理；全范围管理机器人不绕开明确场次条件。member_portal_routes按会员与请求固定服务目的地，保留原事务回执、防重复代报及播报机制。客户端不能指定机器人；onsite:true仅接受今天正在进行的场次。
+
+本人接口：`/member/overview`、activities、matches、events、profile、avatar。资料POST仅接受name、gender、phone、level、group_ids、show_level；需审核字段进入原申请队列。头像POST接收4 MiB以内原始PNG/JPEG/WebP，重新编码后仅本人可取。`/member/password` 验证current_password后保存password；initial-password只创建一次，原群确认找回流程保留。写操作校验同源、当前会员和CSRF，不接受代传用户身份。
+
+`/public/enrollment-qr.png` 仅编码本俱乐部公共/enroll，与每日开放提醒的文字链接一致，不带个人凭据。其他提醒只显示文字链接。对战序列每次展示10场，按会员持久保存查看位置；预览不记分，已完成历史保留，覆盖完成后进入新循环。

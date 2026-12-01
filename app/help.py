@@ -57,9 +57,9 @@ def syntax_help(enabled, is_admin=False, permissions=(), category=None):
         if category and form:body+='\n格式：'+form
         rows.append(body)
 
-    add('注册','registration','注册与资料','注册确认',('注册资料','修改注册信息'),command('注册')+' → 本人表单')
-    add('报名','enrollment','报名与预约','明天第2场 报名，张三，李四',('报名','手动报名','名单','取消报名','场地占用'),parameter('日期 / 场地 / 场次，可省略')+' '+command('报名')+'，'+parameter('同行姓名，可省略'))
-    add('比赛','daily_events','每日趣味赛','组织比赛 双打',('对战序列','继续比赛','取消活动'),syntax('组织比赛','单打 / 双打 / 男双 / 女双 / 混双'))
+    add('注册','registration','注册与资料','注册确认',('我的主页','注册资料','修改注册信息'),command('注册')+' → 本人表单')
+    add('报名','enrollment','报名与预约','明天第2场 报名，张三，李四',('报名','现场报名','手动报名','名单','取消报名','场地占用'),parameter('日期 / 场地 / 场次，可省略')+' '+command('报名')+'，'+parameter('同行姓名，可省略'))
+    add('比赛','daily_events','每日趣味赛','组织比赛 双打',('对战序列','下一轮','上一轮','继续比赛','取消活动'),syntax('组织比赛','单打 / 双打 / 男双 / 女双 / 混双'))
     add('大型赛事','large_events','大型赛事报名','春季联赛报名',(),parameter('赛事关键词')+command('报名'))
     add('记录','match_records','零散对局','记录 双打 我、张三 VS 李四、王五 21:19',('我的对战历史','我的对战统计'),command('记录')+' '+parameter('项目')+' '+parameter('我方姓名')+' VS '+parameter('对方姓名')+' '+parameter('比分'))
     add('统计','statistics','报名统计','我的统计',('统计',) if can('activity.manage') else ())

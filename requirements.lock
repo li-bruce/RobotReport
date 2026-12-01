@@ -60,3 +60,5 @@ xlrd==2.0.2
 defusedxml==0.7.1
 
 et-xmlfile==2.0.0
+
+qrcode==8.2

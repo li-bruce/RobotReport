@@ -17,6 +17,8 @@ def recommendation(ctx, content, clock, venue_id=None):
         return None
     message = normalize_message(content, ctx.bot_name)
     text, selection = parse_selection(message.text, venue_id or ctx.default_venue_id, today=clock().date())
+    onsite=text.startswith('现场报名')
+    if onsite:text=text[2:]
     match = re.fullmatch(r'报名(?:\+(\d+))?(?:\s+接龙)?', text)
     named = re.match(r'^报名(?:\s+接龙)?[,，]', text)
     if not (match or named or text == '手动报名'):
@@ -51,7 +53,7 @@ def recommendation(ctx, content, clock, venue_id=None):
             target = dict(selection)
             target['venue_id'] = None if automatic else selection['venue_id'] if explicit_venue else candidate.default_venue_id
             service = Service(candidate, clock)
-            session = service.resolve_session(**target, registration=True, available_only=True)
+            session = service.resolve_session(**target, registration=True, available_only=True,onsite=onsite)
             if not session['can_enroll']:
                 continue
             service.assert_enrollment_scope(session)

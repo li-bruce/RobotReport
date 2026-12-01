@@ -84,6 +84,7 @@ define('enrollment.summary', '报名人数与余位', '活动报名', '已报名
 define('enrollment.fixed_schedule', '已有赛程时报名', '活动报名', '本场已有赛程，本次报名不加入现有比赛。')
 define('enrollment.choose_bot', '推荐报名机器人', '活动报名', '{greeting}请通过以下机器人报名：\n\n{commands}')
 define('enrollment.manual', '手动报名入口', '活动报名', '**{name}**，请点击 {form_link}，选择您想参加的场次。')
+define('member.home', '本人会员主页入口', '注册与资料', '**{name}**，您好！请点击 {form_link}，查看活动、比赛和个人资料。')
 define('enrollment.login_confirmed', '确认网页登录', '活动报名', '**{name}**，身份已确认，请返回报名页面设置登录信息。')
 define('enrollment.cancelled', '取消本人报名', '活动报名', '**已取消本人报名**，下次有空再来！{remaining}')
 define('enrollment.not_enrolled', '本人尚未报名', '活动报名', '您本人尚未报名，本次无需取消。{remaining}')
@@ -258,7 +259,8 @@ def link(label, url):
     if p.scheme not in ('http', 'https') or not p.hostname or p.username or p.password:
         raise ValueError('表单地址无效')
     # Escape characters meaningful to Markdown, without changing the destination.
-    return Markup('[' + escape(label) + '](' + url.replace('(', '%28').replace(')', '%29') + ')')
+    label_html='<font color="#0066b2"><b>'+html_escape(escape(label))+'</b></font>'
+    return Markup('[' + label_html + '](' + url.replace('(', '%28').replace(')', '%29') + ')')
 
 
 def render(ctx, key, *, settings=None, **values):

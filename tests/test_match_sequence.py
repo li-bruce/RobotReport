@@ -28,7 +28,7 @@ class SequenceAlgorithmTests(unittest.TestCase):
             history, previous = [], None
             for _ in range(count*3):
                 plan = build(self.people(count), {}, 199, history, previous)
-                if not plan['matches']:
+                if plan['sequence']['cycle']>1:
                     break
                 teams = plan['sequence']['teams']
                 existing = {contest_key(m) for m in history}
@@ -38,10 +38,10 @@ class SequenceAlgorithmTests(unittest.TestCase):
                     members = game['side_a']['members']+game['side_b']['members']
                     self.assertEqual(len(set(members)), 4)
                     self.assertNotIn(contest_key(game), {contest_key(m) for m in history})
-                    history.append({**game, 'status': 'completed'})
+                    history.append({**game, 'number':len(history)+1, 'status': 'completed'})
                 previous = plan['sequence']
             else:
-                self.fail('Rotation did not terminate')
+                self.fail('Coverage cycle did not complete')
             partners = {team_key(m[s]) for m in history for s in ('side_a', 'side_b')}
             self.assertEqual(partners, set(combinations(sorted(str(i) for i in range(count)), 2)))
 
@@ -304,27 +304,50 @@ class DailySequenceTests(CoreFixture):
                                  json={'names': ['球友1'], 'expected_version': result.json()['version']})
             self.assertEqual(result.status_code, 200, result.text)
 
-    def test_completed_batch_rotates_partners_and_finishes_without_fake_scores(self):
+    def test_completed_batches_continue_cycles_without_fake_scores(self):
         event = self.create(excluded_participant_ids=['4:0', '5:0', '6:0', '9:0'])
         seen = set()
-        for _ in range(20):
+        for index in range(6):
             current = self.events.get(event['id'])
-            if current['status'] == 'completed':
-                break
+            self.assertEqual(current['status'],'running')
             game = next(m for m in current['matches'] if m['status'] == 'ready')
-            self.assertNotIn(contest_key(game), seen)
+            if index<3:self.assertNotIn(contest_key(game), seen)
             seen.add(contest_key(game))
             self.events.score(event['id'], game['id'], 'a', game['version'])
-        else:
-            self.fail('Daily sequence did not finish')
+        current=self.events.get(event['id'])
+        self.assertEqual(current['status'],'running')
         self.assertEqual(len(seen), 3)
         self.assertTrue(all(m['scores'] == [] for m in current['matches']))
-        self.assertEqual(sum(r['played'] for r in current['standings']), 12)
+        self.assertEqual(sum(r['played'] for r in current['standings']), 24)
+
+    def test_next_previous_pages_do_not_score_and_are_personal_across_bots(self):
+        event=self.create(excluded_participant_ids=['4:0','5:0','6:0','9:0'])
+        first=self.send('对战表')
+        self.assertIn('第1场',first);self.assertIn('第10场',first);self.assertNotIn('第11场',first)
+        second=self.send('下一轮',bot=1)
+        self.assertIn('第11场',second);self.assertIn('第20场',second);self.assertNotIn('第21场',second)
+        previous=self.send('周一活动，上一轮')
+        self.assertIn('第1场',previous);self.assertNotIn('第11场',previous)
+        current=self.events.get(event['id'])
+        self.assertTrue(all(m['status']=='ready' and not m['scores'] for m in current['matches']))
+        other=self.send('对战表',user='1')
+        self.assertIn('第1场',other)
 
     def test_named_cancel_and_disabled_enrollment_capability(self):
         self.create()
         self.platform.update(self.admin, self.bots[0]['id'], {'capabilities': ['daily_events']})
         self.assertIn('已取消', self.send('周一活动，取消活动'))
+
+    def test_correcting_legacy_completed_sequence_does_not_restart_it(self):
+        event=self.create(excluded_participant_ids=['4:0','5:0','6:0','9:0'])
+        game=event['matches'][0]
+        self.events.score(event['id'],game['id'],'a',game['version'])
+        with connect(self.ctx.db_path,True) as db:
+            db.execute("DELETE FROM tour_matches WHERE tournament_id=? AND status<>'completed'",(event['id'],))
+            db.execute("UPDATE tour_events SET status='completed' WHERE id=?",(event['id'],))
+        corrected=self.events.score(event['id'],game['id'],'b',1)
+        self.assertEqual(corrected['status'],'completed')
+        self.assertEqual(len(corrected['matches']),1)
 
     def test_ai_plans_exclude_score_and_withdraw_through_the_same_permissions(self):
         from app.ai_plan_flow import Plans

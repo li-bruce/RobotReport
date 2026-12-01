@@ -419,9 +419,16 @@ class Tournaments:
         return [item for item in self.engine.resume_candidates(venue_id, self.scope_id, players)
                 if self.service.event_allowed(item)]
 
-    def describe(self, event_id, mode='schedule'):
+    def describe(self, event_id, mode='schedule', page_action='first'):
         item = self.get(event_id)
-        result = self.engine.render(event_id, mode, actor=self.ctx.actor)
+        numbers=None
+        if item['format']=='match_sequence' and mode=='schedule':
+            from .daily_sequence import preview_page
+            numbers=preview_page(self.engine,event_id,self.ctx.actor,page_action)
+        result = self.engine.render(event_id, mode, actor=self.ctx.actor,sequence_numbers=numbers)
+        if numbers is not None:
+            from .dialogue import command
+            result+='\n\n'+str(command(self.ctx,'下一轮'))+' 查看后续 · '+str(command(self.ctx,'上一轮'))+' 返回'
         if item['status'] == 'completed' and mode == 'schedule':
             result += '\n\n' + self.engine.render(event_id, 'results')
         return result

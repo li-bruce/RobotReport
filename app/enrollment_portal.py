@@ -4,7 +4,6 @@ import hmac
 import json
 import re
 import secrets
-from urllib.parse import urlencode
 
 from .db import connect, dumps, now, stamp
 from .password_auth import PasswordAuth
@@ -15,9 +14,9 @@ from .time_rules import bind_clock
 
 
 def public_enrollment_url(ctx):
-    """A group-safe entry point; the bot is a scope hint, never an identity."""
+    """A shared club entry point; member identity never comes from a bot hint."""
     base = Service(ctx).config().get('public_base_url', '').rstrip('/')
-    return base + '/enroll?' + urlencode({'bot': ctx.id}) if base else ''
+    return base + '/enroll' if base else ''
 
 
 class EnrollmentPortal:
@@ -43,12 +42,12 @@ class EnrollmentPortal:
             CREATE INDEX IF NOT EXISTS member_web_attempt_time ON member_web_failures(created_at);
             ''')
 
-    def _context(self, row):
+    def _context(self, row, *, enrollment=True):
         ctx=bind_clock(self.platform.context_for_channel(row['channel_id'],row['user_id'],False,'callback'),self.clock)
         if (ctx.id,ctx.chat_id)!=(row['bot_id'],row['chat_id']) or not ctx.receive_commands:
             raise PermissionError('机器人连接已变更，请回群重新发送 手动报名')
-        require_capability(ctx,'enrollment')
-        Members(ctx,self.clock).require_approved(allow_admin=False)
+        if enrollment:require_capability(ctx,'enrollment')
+        Members(ctx,self.clock).require_approved(allow_admin=False,bot_access=False)
         return ctx
 
     def _issue(self, db, ctx, kind, minutes):
@@ -59,10 +58,11 @@ class EnrollmentPortal:
                    (PasswordAuth._digest(token),kind,ctx.actor,ctx.id,ctx.channel_id,ctx.chat_id,secret,expires,stamp(self.clock())))
         return {'token':token,'csrf_token':PasswordAuth._csrf(token,secret),'expires_at':expires}
 
-    def link(self, ctx):
+    def link(self, ctx, page='enroll'):
+        if page not in ('enroll','me'):raise ValueError('会员页面无效')
         if ctx.source not in ('callback','simulator') or not ctx.channel_id:
             raise PermissionError('请从群内机器人获取报名链接')
-        ctx=self._context({'channel_id':ctx.channel_id,'user_id':ctx.actor,'bot_id':ctx.id,'chat_id':ctx.chat_id})
+        ctx=self._context({'channel_id':ctx.channel_id,'user_id':ctx.actor,'bot_id':ctx.id,'chat_id':ctx.chat_id},enrollment=page=='enroll')
         base=Service(ctx,self.clock).config().get('public_base_url','').rstrip('/')
         if not base:
             raise ValueError('管理员尚未配置报名网页地址')
@@ -70,7 +70,7 @@ class EnrollmentPortal:
             db.execute('DELETE FROM member_web_tokens WHERE expires_at<=?',(stamp(self.clock()),))
             db.execute("DELETE FROM member_web_tokens WHERE kind='link' AND user_id=? AND bot_id=?",(ctx.actor,ctx.id))
             result=self._issue(db,ctx,'link',20)
-        return base+'/enroll#'+result['token']
+        return base+'/'+page+'#'+result['token']
 
     def exchange(self, token):
         PasswordAuth._token(token)
@@ -79,7 +79,9 @@ class EnrollmentPortal:
                            (PasswordAuth._digest(token),stamp(self.clock()))).fetchone()
             if not row:
                 raise PermissionError('报名链接已使用或过期，请回群重新发送 手动报名')
-            ctx=self._context(row)
+            ctx=self.member_context(row['user_id'])
+            from dataclasses import replace
+            ctx=replace(ctx,id=row['bot_id'],channel_id=row['channel_id'],chat_id=row['chat_id'])
             db.execute('DELETE FROM member_web_tokens WHERE token_hash=?',(row['token_hash'],))
             return self._issue(db,ctx,'session',60)
 
@@ -88,27 +90,33 @@ class EnrollmentPortal:
         with connect(self.path) as db:
             row=db.execute("SELECT * FROM member_web_tokens WHERE token_hash=? AND kind IN ('session','password_session','simple_session','setup_session') AND expires_at>?",
                            (PasswordAuth._digest(token),stamp(self.clock()))).fetchone()
-        if not row:
-            raise PermissionError('请登录后继续，或回群发送 手动报名')
+        if not row:raise PermissionError('请登录后继续，或回群发送 我的主页')
         actual=PasswordAuth._csrf(token,row['csrf_secret'])
-        if csrf is not None:
-            PasswordAuth._require_csrf(csrf,actual)
-        ctx=self._context(row)
-        if row['kind'] in ('simple_session','setup_session') and not self.simple_enabled(ctx.id):
+        if csrf is not None:PasswordAuth._require_csrf(csrf,actual)
+        ctx=self.member_context(row['user_id'])
+        if row['kind'] in ('simple_session','setup_session') and not self.simple_allowed(ctx.actor):
             with connect(self.path) as db:
                 account=db.execute('SELECT 1 FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
-            if account:
-                raise PermissionError('简化登录已关闭，请使用密码重新登录')
-        return ctx, dict(row)|{'csrf_token':actual}
+            if account:raise PermissionError('简化登录已关闭，请使用密码重新登录')
+        return ctx,dict(row)|{'csrf_token':actual}
+
+    def member_context(self, actor):
+        ctx=bind_clock(self.platform.workspace_context(actor,False,'member'),self.clock)
+        Members(ctx,self.clock).require_approved(allow_admin=False,bot_access=False)
+        return ctx
+
+    def simple_allowed(self, actor):
+        from .member_routing import MemberRouting
+        return MemberRouting(self.platform,actor,self.clock).simple_allowed()
 
     def simple_enabled(self, bot_id):
         return bool(self.platform.bot(bot_id,active=True)['simple_login_enabled'])
 
     def login_options(self, bot_id=None):
-        if not bot_id:
-            return {'simple_login_enabled':False,'bot_name':''}
-        bot=self.platform.bot(bot_id,active=True)
-        return {'simple_login_enabled':bool(bot['simple_login_enabled']),'bot_name':bot['name']}
+        # Old bot query strings remain accepted but do not select an identity.
+        with connect(self.path) as db:
+            bots=db.execute("SELECT simple_login_enabled,capabilities FROM bots WHERE active=1 AND deleted_at=''").fetchall()
+        return {'simple_login_enabled':any(row['simple_login_enabled'] and 'enrollment' in json.loads(row['capabilities']) for row in bots),'bot_name':''}
 
     def _phone_members(self, phone):
         from .member_imports import normalize_phone
@@ -124,7 +132,7 @@ class EnrollmentPortal:
     def _password_state(self, ctx):
         with connect(self.path) as db:
             account=db.execute('SELECT login_name FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
-        return bool(account), bool(not account and not self.simple_enabled(ctx.id))
+        return bool(account), bool(not account and not self.simple_allowed(ctx.actor))
 
     def _require_password(self, ctx):
         if self._password_state(ctx)[1]:
@@ -150,11 +158,9 @@ class EnrollmentPortal:
                 db.execute('INSERT INTO member_web_failures(peer_hash,account_hash,created_at) VALUES(?,?,?)',(peer_hash,account_hash,stamp(self.clock())))
                 failed=True
             else:
-                contexts=self._destinations(candidates[0]['user_id'])
-                target=next((ctx for ctx in contexts if ctx.id==bot_id),None) if bot_id else next(iter(contexts),None)
-                if target is None:raise PermissionError('该机器人暂不支持您的报名，请核对会员资料')
+                target=self.member_context(candidates[0]['user_id'])
                 account=db.execute('SELECT 1 FROM member_web_accounts WHERE scope_id=? AND user_id=?',(target.scope_id,target.actor)).fetchone()
-                enabled=self.simple_enabled(target.id)
+                enabled=self.simple_allowed(target.actor)
                 if account and not enabled:raise PermissionError('您已设置密码，请使用密码登录')
                 result=self._issue(db,target,'simple_session' if enabled else 'setup_session',60 if enabled else 20)
         if failed:raise PermissionError('姓名或手机号不匹配，或会员尚未通过审核')
@@ -193,12 +199,7 @@ class EnrollmentPortal:
                 db.execute('INSERT INTO member_web_failures(peer_hash,account_hash,created_at) VALUES(?,?,?)',(peer_hash,account_hash,stamp(self.clock())))
                 failed=True
             else:
-                contexts=self._destinations(row['user_id'])
-                if not contexts:
-                    raise PermissionError('目前没有可用的报名机器人，请联系管理员')
-                target = next((ctx for ctx in contexts if ctx.id == bot_id), None) if bot_id else contexts[0]
-                if target is None:
-                    raise PermissionError('该机器人暂不支持您的报名，请核对会员资料或使用其他报名机器人')
+                target=self.member_context(row['user_id'])
                 result=self._issue(db,target,'password_session',24*60)
         if failed:
             raise PermissionError('登录名、手机号或密码不正确')
@@ -210,67 +211,35 @@ class EnrollmentPortal:
             db.execute('DELETE FROM member_web_tokens WHERE token_hash=?',(PasswordAuth._digest(token),))
 
     def switch_bot(self, token, csrf, bot_id):
-        ctx,row=self.session(token,csrf)
-        if row['kind'] not in ('password_session','simple_session','setup_session'):
-            raise PermissionError('此链接仅用于当前机器人；切换机器人请先设置密码并登录')
-        target=next((c for c in self._destinations(ctx.actor) if c.id==bot_id),None)
-        if not target:
-            raise PermissionError('该机器人暂不支持您的报名')
-        if row['kind']!='password_session' and not self.simple_enabled(target.id):
-            raise PermissionError('该机器人需要密码登录')
-        with connect(self.path,True) as db:
-            db.execute('UPDATE member_web_tokens SET bot_id=?,channel_id=?,chat_id=? WHERE token_hash=?',
-                       (target.id,target.channel_id,target.chat_id,row['token_hash']))
+        # Compatibility endpoint for older pages; routing is now server-owned.
+        self.session(token,csrf)
 
     def info(self, token):
         ctx,row=self.session(token)
-        profile=Members(ctx,self.clock).require_approved(allow_admin=False)
+        profile=Members(ctx,self.clock).require_approved(allow_admin=False,bot_access=False)
         with connect(self.path) as db:
             account=db.execute('SELECT login_name FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
-        contexts=self._destinations(ctx.actor) if row['kind'] in ('password_session','simple_session','setup_session') else [ctx]
-        if row['kind'] in ('simple_session','setup_session'):
-            contexts=[c for c in contexts if self.simple_enabled(c.id) or c.id==ctx.id]
         from .member_imports import normalize_phone
         try:phone=normalize_phone(profile.get('phone'),required=True)
         except ValueError:phone=''
-        phone_login=bool(phone and len(self._phone_members(phone))==1)
         has_password,required=self._password_state(ctx)
-        return {'name':profile['name'],'bot_id':ctx.id,'bot_name':ctx.bot_name,'csrf_token':row['csrf_token'],
-                'has_password':has_password,'password_required':required,'needs_login_name':not phone_login,
-                'simple_login_enabled':self.simple_enabled(ctx.id),
-                'can_announce':bool(self.platform.channel(ctx.channel_id)['webhook_url']),
-                'login_name':account['login_name'] if account else '', 'today':self.clock().date().isoformat(),
-                'bots':[{'id':c.id,'name':c.bot_name} for c in contexts],
-                'expires_at':row['expires_at']}
+        return {'name':profile['name'],'csrf_token':row['csrf_token'],'has_password':has_password,
+                'password_required':required,'needs_login_name':not bool(phone and len(self._phone_members(phone))==1),
+                'simple_login_enabled':self.simple_allowed(ctx.actor),'login_name':account['login_name'] if account else '',
+                'today':self.clock().date().isoformat(),'expires_at':row['expires_at'],
+                'bot_id':'','bot_name':'','bots':[],'can_announce':any(self.platform.channel(c.channel_id)['webhook_url'] for c in self._destinations(ctx.actor))}
 
     def choices(self, token, day):
-        ctx,_=self.session(token)
-        self._require_password(ctx)
+        ctx,_=self.session(token);self._require_password(ctx)
         target=day_value(day)
-        if not self.clock().date() <= target <= self.clock().date()+timedelta(days=366):
-            raise ValueError('请选择今天起366天内的日期')
-        service=Service(ctx,self.clock)
-        result=[]
-        from .membership_terms import MembershipTerms
-        for session in service.registration_sessions(day):
-            data=service.registrations(day,session['venue_id'],session['id'],registration=True)
-            own=[{'name':r['name'],'guest_name':r['guest_name'],'guest_index':r['guest_index'],
-                  'category':r['category'],'can_cancel':session['can_manage']} for r in data['registrations']
-                 if r['user_id']==ctx.actor and r['status']=='active']
-            reason=session.get('booking_notice') if session.get('occupancies') else '场次已结束' if session['status']=='ended' else ''
-            try:
-                Members(ctx,self.clock).assert_eligible(ctx.actor,session)
-                MembershipTerms(ctx,self.clock).require_enrollment(ctx.actor,day)
-            except (ValueError,PermissionError) as exc:
-                reason=str(exc)
-            result.append({k:session[k] for k in ('id','venue_id','venue_name','number','start','end','count','capacity','substitute_capacity','external_substitute','can_manage')} |
-                          {'can_enroll':session['can_enroll'] and not reason,'reason':reason or '', 'own':own})
-        return {'day':day,'sessions':result}
+        if not self.clock().date()<=target<=self.clock().date()+timedelta(days=366):raise ValueError('请选择今天起366天内的日期')
+        from .member_routing import MemberRouting
+        return {'day':day,'sessions':MemberRouting(self.platform,ctx.actor,self.clock).sessions(day)}
 
     def act(self, token, csrf, data):
         ctx,_=self.session(token,csrf)
         self._require_password(ctx)
-        if set(data)-{'action','request_id','day','venue_id','session_id','guests','guest_count','notify_group'}:
+        if set(data)-{'action','request_id','day','venue_id','session_id','guests','guest_count','notify_group','onsite'}:
             raise ValueError('报名字段无效')
         action=data.get('action')
         if action not in ('enroll','cancel','cancel_guests'):
@@ -278,8 +247,6 @@ class EnrollmentPortal:
         notify = data.get('notify_group',False)
         if type(notify) is not bool or (notify and action != 'enroll'):
             raise ValueError('群内播报选项无效')
-        if notify and not self.platform.channel(ctx.channel_id)['webhook_url']:
-            raise PermissionError('当前机器人无法向群发送消息，请选择静默报名')
         if type(data.get('venue_id')) is not int or type(data.get('session_id')) is not int:
             raise ValueError('请重新选择场地和场次')
         service=Service(ctx,self.clock)
@@ -294,6 +261,24 @@ class EnrollmentPortal:
         guests=data.get('guests',[])
         if not isinstance(guests,list) or len(guests)>20 or any(not isinstance(v,str) for v in guests):
             raise ValueError('同行名单格式无效')
+        if action=='enroll':
+            count=data.get('guest_count',len(guests))
+            if type(count) is not int or not 0<=count<=20 or guests and len(guests)!=count:
+                raise ValueError('同行人数须为0至20的整数，并与同行姓名数量一致')
+        onsite=data.get('onsite',False)
+        if type(onsite) is not bool:raise ValueError('现场报名选项无效')
+        session=service.resolve_session(selection['day'],selection['venue_id'],selection['session_id'],registration=True,available_only=action=='enroll')
+        if onsite and (action!='enroll' or session['date']!=self.clock().date().isoformat() or session['status']!='ongoing'):
+            raise ValueError('现场报名仅适用于今天正在进行的场次')
+        if action=='enroll':
+            from .member_routing import MemberRouting
+            routing=MemberRouting(self.platform,ctx.actor,self.clock)
+            ctx,_=routing.select(session,data.get('guest_count',len(guests)))
+            payload={**data,'guest_count':data.get('guest_count',len(guests)),'guests':guests,'notify_group':notify,'onsite':onsite}
+            ctx=routing.pin(selection['request_id'],payload,ctx)
+            service=Service(ctx,self.clock)
+            if notify and not self.platform.channel(ctx.channel_id)['webhook_url']:
+                raise PermissionError('负责此场次的机器人无法发送消息，请选择静默报名')
         from .enrollment_receipts import ReplayedEnrollment
         try:
             if action=='enroll':
@@ -338,8 +323,29 @@ class EnrollmentPortal:
             db.execute("UPDATE member_web_tokens SET kind='password_session',expires_at=? WHERE token_hash=?",(stamp(self.clock()+timedelta(days=1)),session['token_hash']))
         return {'message':'密码已设置'}
 
+    def change_password(self, token, csrf, current_password, new_password):
+        ctx,session=self.session(token,csrf)
+        with connect(self.path) as db:
+            previous=db.execute('SELECT * FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
+        if not previous:raise ValueError('请先设置登录密码')
+        if not PasswordAuth._verify(current_password,previous):raise PermissionError('当前密码不正确')
+        salt,hashed,iterations=PasswordAuth._hash(new_password)
+        with connect(self.path,True) as db:
+            current=db.execute('SELECT password_hash FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
+            if not current or current['password_hash']!=previous['password_hash']:raise PermissionError('密码已变更，请重新登录')
+            db.execute('UPDATE member_web_accounts SET salt=?,password_hash=?,iterations=?,updated_at=? WHERE scope_id=? AND user_id=?',
+                       (salt,hashed,iterations,stamp(self.clock()),ctx.scope_id,ctx.actor))
+            db.execute('DELETE FROM member_web_tokens WHERE user_id=? AND token_hash<>?',(ctx.actor,session['token_hash']))
+            db.execute("UPDATE member_web_tokens SET kind='password_session',expires_at=? WHERE token_hash=?",(stamp(self.clock()+timedelta(days=1)),session['token_hash']))
+        return {'message':'密码已更新'}
+
     def request_binding(self, token, csrf):
         ctx,row=self.session(token,csrf)
+        contexts=self._destinations(ctx.actor)
+        selected=(next((c for c in contexts if c.channel_id==row['channel_id']),None) or
+                  next((c for c in contexts if c.chat_id==row['chat_id']),None) or next(iter(contexts),None))
+        if selected is None:raise PermissionError('请通过支持报名的群机器人确认本人身份')
+        ctx=selected
         code=secrets.token_hex(5).upper()
         with connect(self.path,True) as db:
             db.execute('DELETE FROM member_web_bindings WHERE session_hash=? OR expires_at<=?',(row['token_hash'],stamp(self.clock())))
@@ -421,7 +427,78 @@ def mount_portal(app, platform, clock, root):
 
     @app.get('/enroll')
     def page():
-        return FileResponse(root/'app'/'static'/'enroll.html')
+        return FileResponse(root/'app'/'static'/'member.html')
+
+    @app.get('/me')
+    def member_page():
+        return FileResponse(root/'app'/'static'/'member.html')
+
+    @app.middleware('http')
+    async def member_cache(request,call_next):
+        response=await call_next(request)
+        if request.url.path.startswith('/member/') or request.url.path in ('/me','/enroll'):
+            response.headers['Cache-Control']='no-store'
+        return response
+
+    @app.get('/public/enrollment-qr.png')
+    def enrollment_qr():
+        from .enrollment_qr import render_qr
+        from fastapi.responses import Response
+        ctx=platform.workspace_context()
+        url=public_enrollment_url(ctx)
+        if not url:raise ValueError('报名页面尚未配置')
+        return Response(render_qr(url),media_type='image/png',headers={'Cache-Control':'public, max-age=3600'})
+
+    def workspace(request, *, write=False):
+        from .member_workspace import MemberWorkspace
+        ctx,_=portal.session(*credentials(request)) if write else portal.session(request.cookies.get(cookie,''))
+        portal._require_password(ctx)
+        return MemberWorkspace(ctx,clock)
+
+    @app.get('/member/overview')
+    def overview(request:Request):
+        return workspace(request).overview()
+
+    @app.get('/member/profile')
+    def profile(request:Request):
+        return workspace(request).profile()
+
+    @app.post('/member/profile')
+    def save_profile(data:dict,request:Request):
+        return workspace(request,write=True).save_profile(data)
+
+    @app.post('/member/profile/cancel')
+    def cancel_profile(request:Request):
+        return workspace(request,write=True).cancel_profile()
+
+    @app.get('/member/activities')
+    def activities(request:Request,date_from:str=None,date_to:str=None,status:str=None,offset:int=0,limit:int=30):
+        return workspace(request).activities(date_from,date_to,status,offset,limit)
+
+    @app.get('/member/matches')
+    def matches(request:Request,date_from:str=None,date_to:str=None,offset:int=0,limit:int=30):
+        return workspace(request).matches(date_from,date_to,offset,limit)
+
+    @app.get('/member/events')
+    def events(request:Request):
+        return {'events':workspace(request).events()}
+
+    @app.get('/member/avatar')
+    def avatar(request:Request):
+        return FileResponse(workspace(request).avatar(),media_type='image/png',headers={'Cache-Control':'no-store'})
+
+    @app.post('/member/avatar')
+    async def save_avatar(request:Request):
+        owner=workspace(request,write=True);content=bytearray()
+        async for chunk in request.stream():
+            content.extend(chunk)
+            if len(content)>4*1024*1024:raise ValueError('头像请控制在4MB以内')
+        return owner.save_avatar(bytes(content))
+
+    @app.post('/member/password')
+    def change_password(data:dict,request:Request):
+        if set(data)-{'current_password','password'}:raise ValueError('密码字段无效')
+        return portal.change_password(*credentials(request),data.get('current_password'),data.get('password'))
 
     @app.post('/member/exchange')
     def exchange(data:dict,request:Request):

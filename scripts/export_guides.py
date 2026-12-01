@@ -85,7 +85,7 @@ def render(node):
         target = href(node.attrs.get('href', ''))
         if any(isinstance(c, Node) and c.tag == 'img' for c in node.children):
             return content
-        if target.startswith('/admin') or target in ('/enroll', '/register'):
+        if target.startswith('/admin') or target in ('/enroll', '/register', '/me'):
             area = '后台' if target.startswith('/admin') else '本站'
             return content.strip() + '（' + area + ' `' + target + '`）'
         return '[' + content.strip() + '](' + target + ')'

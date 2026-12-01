@@ -35,7 +35,7 @@ class CurrentGroupRoutingTests(CoreFixture):
         # visible to the current conversation, either.
         self.platform.create(self.admin, {'name': '其他群第二助手', 'chat_id': 'other-group',
                                         'capabilities': ['enrollment']})
-        for text in ('报名', '手动报名', '第二场 报名+2', '报名，张三',
+        for text in ('报名', '第二场 报名+2', '报名，张三',
                      '2026-10-12 第2场 报名 接龙', '**报名**'):
             with self.subTest(command=text):
                 with self.assertRaises(MembershipPrompt) as error:

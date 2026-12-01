@@ -8,13 +8,19 @@ def _dump(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 
 
-def _plan(engine, db, event):
+def _plan(engine, db, event, preview=False):
     from .competitions import _participant
     people = [_participant(p) for p in db.execute(
         'SELECT * FROM tour_participants WHERE tournament_id=? ORDER BY registered_at,id', (event['id'],))]
-    history = [m for m in engine._matches(db, event['id']) if m['status'] == 'completed']
+    history = [dict(m,status='completed') for m in engine._matches(db, event['id']) if preview or m['status'] == 'completed']
     active = [p for p in people if p['status'] == 'active']
-    plan = build(active, event['options'], event['seed'], history, event['plan'].get('sequence'))
+    previous=dict(event['plan'].get('sequence') or {})
+    if history:
+        latest=max(history,key=lambda row:row['number'])
+        stage=(latest.get('stage') or '').split('/')
+        if len(stage)==3 and stage[0]=='sequence':
+            previous.update(cycle=int(stage[1]),cycle_start_number=int(stage[2]))
+    plan = build(active, event['options'], event['seed'], history, previous)
     # Include departed people in standings so their completed results survive.
     plan['groups'] = [group('A', sides(people))]
     return plan
@@ -43,6 +49,7 @@ def _apply(engine, db, event, plan, actor, reason):
 
 def replan(engine, db, event, actor, reason):
     plan = _plan(engine, db, event)
+    plan['sequence']['generation']=event['plan'].get('sequence',{}).get('generation',0)+1
     _apply(engine, db, event, plan, actor, reason)
     return bool(plan['matches'])
 
@@ -53,6 +60,47 @@ def advance_batch(engine, db, event):
         return False
     _apply(engine, db, event, plan, 'system', 'next_batch')
     return True
+
+
+def preview_page(engine, event_id, actor, action='first', size=10):
+    """Persist a personal view cursor, never a score or a completed game."""
+    if action not in ('first','next','previous'):raise ValueError('对战查看操作无效')
+    with engine._transaction() as db:
+        event=engine._event(db,event_id)
+        if event['kind']!='daily' or event['format']!='match_sequence':raise ValueError('此赛事不使用对战序列')
+        db.execute('''CREATE TABLE IF NOT EXISTS sequence_views(
+            event_id INTEGER NOT NULL,user_id TEXT NOT NULL,start_number INTEGER NOT NULL,end_number INTEGER NOT NULL,
+            generation INTEGER NOT NULL,PRIMARY KEY(event_id,user_id))''')
+        cursor=db.execute('SELECT * FROM sequence_views WHERE event_id=? AND user_id=?',(event_id,actor)).fetchone()
+        generation=event['plan'].get('sequence',{}).get('generation',0)
+        if cursor and cursor['generation']!=generation:action='first'
+        matches=engine._matches(db,event_id)
+        if action=='previous' and cursor:
+            rows=[m for m in matches if m['number']<cursor['start_number']][-size:]
+        else:
+            pending=[m['number'] for m in matches if m['status']!='completed']
+            first=min(pending) if pending else max([m['number'] for m in matches]+[1])+1
+            previous=[m['number'] for m in matches if m['number']<first]
+            after=cursor['end_number'] if action=='next' and cursor else (max(previous)-1 if previous else 0)
+            rows=[m for m in matches if m['number']>after][:size]
+            # Bounded lookahead can cross many short cycles (e.g. two singles players).
+            for _ in range(size):
+                if len(rows)>=size or event['status'] not in ('running','paused','closed'):break
+                event=engine._event(db,event_id);plan=_plan(engine,db,event,preview=True)
+                if not plan['matches']:break
+                start=max([m['number'] for m in matches]+[event['plan'].get('sequence',{}).get('last_number',0)])
+                for number,item in enumerate(plan['matches'],start+1):item.update(number=number,round=plan['sequence']['batch'])
+                plan['sequence']['last_number']=start+len(plan['matches'])
+                engine._insert_matches(db,event_id,plan['matches'])
+                stored={**event['plan'],**{key:value for key,value in plan.items() if key not in ('groups','matches')}}
+                db.execute('UPDATE tour_events SET plan_json=? WHERE id=?',(_dump(stored),event_id));engine._refresh(db,event_id)
+                engine._touch(db,event_id)
+                matches=engine._matches(db,event_id)
+                rows=[m for m in matches if m['number']>after][:size]
+        if rows:
+            db.execute('INSERT INTO sequence_views VALUES(?,?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET start_number=excluded.start_number,end_number=excluded.end_number,generation=excluded.generation',
+                       (event_id,actor,rows[0]['number'],rows[-1]['number'],generation))
+        return [row['number'] for row in rows]
 
 
 def sync_registration(db, service, session):

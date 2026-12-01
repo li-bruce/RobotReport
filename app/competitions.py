@@ -1055,7 +1055,7 @@ class TournamentService:
                         {"scores":scores,"winner":winner,"version":target["version"]+1})
             db.execute("UPDATE tour_events SET status='running',champion_json='[]' WHERE id=?",(tournament_id,))
             self._refresh(db,tournament_id)
-            self._finish_or_advance(db,tournament_id)
+            self._finish_or_advance(db,tournament_id,continue_sequence=event['status']!='completed')
             self._touch(db,tournament_id)
         return self.get(tournament_id)
 
@@ -1196,10 +1196,10 @@ class TournamentService:
         self._audit(db,event["id"],actor,"group_qualification",None,{"qualified":entrants,"tie_draw":tie_records})
         return True
 
-    def _finish_or_advance(self, db, event_id):
+    def _finish_or_advance(self, db, event_id, *, continue_sequence=True):
         event = self._event(db,event_id)
         matches = self._matches(db,event_id)
-        if event['format'] == 'match_sequence' and matches and all(m['status'] == 'completed' for m in matches):
+        if continue_sequence and event['format'] == 'match_sequence' and matches and all(m['status'] == 'completed' for m in matches):
             from .daily_sequence import advance_batch
             if advance_batch(self, db, event):
                 return
@@ -1275,7 +1275,7 @@ class TournamentService:
             # inserts them into its outbox using key UNIQUE before sending.
             return [dict(row) for row in db.execute("SELECT key,text,tournament_id,chat_id,dialogue_json FROM tour_notifications ORDER BY created_at")]
 
-    def render(self, tournament_id, section="schedule", actor=None):
+    def render(self, tournament_id, section="schedule", actor=None, sequence_numbers=None):
         """Markdown template used equally by admin previews and bot notifications."""
         event = self.get(tournament_id)
         header = f"🏸 **{_safe_md(event['title'])}**\n\n场地 {event['venue_id']} · {event['date']} · {get_format(event['format']).META['name']}"
@@ -1339,7 +1339,12 @@ class TournamentService:
         own_ids = {p['id'] for p in event['participants'] if p['user_id'] == str(actor)}
         if event['kind'] == 'daily':
             rows = []
-            for item in event['matches']:
+            matches=event['matches']
+            if event['format']=='match_sequence':
+                if section=='mine':matches=[item for item in matches if any(own_ids.intersection((item.get(side) or {}).get('members',[])) for side in ('side_a','side_b'))]
+                matches=([item for item in matches if item['number'] in sequence_numbers] if sequence_numbers is not None else
+                         [item for item in matches if item['status']!='completed'][:10])
+            for item in matches:
                 if section == 'mine' and not any(own_ids.intersection((item.get(side) or {}).get('members', [])) for side in ('side_a', 'side_b')):
                     continue
                 status = '未开始'

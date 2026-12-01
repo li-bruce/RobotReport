@@ -500,7 +500,7 @@ class Service:
         return sorted(rows, key=lambda row: (row['start'], row['external_substitute'],
                       row['venue_id'] != self.ctx.default_venue_id, row['venue_id'], row['id']))
 
-    def resolve_session(self, day=None, venue_id=1, session_id=None, at=None, number=None, for_write=True, *, registration=False, available_only=False):
+    def resolve_session(self, day=None, venue_id=1, session_id=None, at=None, number=None, for_write=True, *, registration=False, available_only=False, onsite=False):
         external = registration
         if venue_id is not None:
             self.venue(venue_id, active=for_write, external=external)
@@ -515,6 +515,9 @@ class Service:
             raise ValueError('最多可提前366天预约')
         rows = (self.registration_sessions(day, venue_id) if registration else
                 self.sessions(day, venue_id))
+        if onsite:
+            rows=[row for row in rows if row['date']==self.clock().date().isoformat() and row['status']=='ongoing' and row['can_enroll']]
+            if not rows:raise ValueError('当前没有正在进行且可报名的场次，请发送 报名 查看其他可报场次')
         if session_id is not None:
             candidates = [r for r in rows if r['id'] == int(session_id)]
         elif number is not None:

@@ -113,7 +113,7 @@ def test_normalized_phone_and_name_match_without_loosening_bot_conditions(portal
     assert initial(portal,csrf).status_code==200
     assert client.post('/member/login',json={'login':'+86 139 0000 0001','password':PASSWORD,'bot_id':bots[0]['id']}).status_code==200
     p.update(a,bots[1]['id'],{'capabilities':['registration'],'simple_login_enabled':True})
-    assert signin(portal,index=1).status_code==403
+    assert signin(portal,index=1).status_code==200  # Legacy entry does not choose business scope.
     assert client.post('/member/simple-login',json={'name':'小林','phone':PHONE,'bot_id':bots[0]['id'],'user_id':'two'}).status_code==400
 
 
@@ -175,8 +175,8 @@ def test_weak_sessions_cannot_switch_to_a_password_required_bot_or_survive_suspe
     p,a,bots,ctx,client,_,clock=portal
     p.update(a,bots[0]['id'],{'simple_login_enabled':True})
     response=signin(portal);csrf=response.json()['csrf_token']
-    assert client.post('/member/bot',json={'bot_id':bots[1]['id']},headers={'X-CSRF-Token':csrf}).status_code==403
-    assert {bot['id'] for bot in client.get('/member/session').json()['bots']}=={bots[0]['id']}
+    assert client.post('/member/bot',json={'bot_id':bots[1]['id']},headers={'X-CSRF-Token':csrf}).status_code==200
+    assert client.get('/member/session').json()['bots']==[]
     Members(ctx,clock).review('one','suspended')
     assert client.get('/member/session').status_code==403
     assert client.get('/member/sessions',params={'day':'2026-11-27'}).status_code==403

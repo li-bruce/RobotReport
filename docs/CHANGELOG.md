@@ -1,5 +1,10 @@
 # Changes
 
+## v1.0 · 2026-12-02 · Member home and continuing match sequences
+
+- Unify club member login and automatically resolve primary or external-reserve booking routes. Add a mobile member home with activities, match statistics, reviewed profile changes, avatars and password management.
+- Add onsite enrollment, a shared QR in opening reminders, styled links, and personal next/previous sequence views with continuing coverage cycles.
+
 ## v1.0 · 2026-11-27 · Per-bot member login
 
 - Add an optional simplified name-and-phone login setting under each bot's manual enrollment panel. Keep it off by default.

@@ -50,7 +50,8 @@ class BoundaryMiddleware:
                 return await JSONResponse({'detail': str(exc)}, 403)(scope, receive, send)
             except ValueError as exc:
                 return await JSONResponse({'detail': str(exc)}, 400)(scope, receive, send)
-        limit = self.upload_limit if 'multipart/form-data' in headers.get('content-type', '') else 65536
+        limit = (4*1024*1024 if path == '/member/avatar' and scope['method']=='POST' else
+                 self.upload_limit if 'multipart/form-data' in headers.get('content-type', '') else 65536)
         length = headers.get('content-length', '')
         if length and (not length.isdigit() or int(length) > limit):
             return await JSONResponse({'detail': '请求正文超出大小限制'}, 413)(scope, receive, send)

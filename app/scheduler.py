@@ -73,7 +73,7 @@ class Scheduler:
                                     from .dialogue import render, Markup
                                     text=render(channel,'broadcast.closing' if kind=='closing' else 'broadcast.open',heading=Markup(text),enroll_command=enrollment_example(channel,inviting,venue['id']))
                             if any(can_invite(item) for item in shown):
-                                text=with_enrollment_link(text,channel)
+                                text=with_enrollment_link(text,channel,qr=kind=='open')
                             key=f"broadcast:{rule['id']}:{rule_fingerprint(rule)}:{target.date()}:{rule['time'].replace(':','')}:{venue['id']}:{kind}:{channel.channel_id}"
                             self.notifications.enqueue(text,[channel.channel_id],key=key,
                                                        venue_id=venue['id'],session_ids=[item['id'] for item in shown],session_snapshots=[snapshot(item) for item in shown])

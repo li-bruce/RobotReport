@@ -88,7 +88,9 @@ def build(participants, options, seed, history=(), previous=None):
         raise ValueError('对战序列最多40人')
     groups = [group('A', sides(list(players.values())))]
     base = {'groups': groups, 'matches': [], 'ranking': 'individual',
-            'sequence': {'version': 1, 'waiting': len(players) < minimum, 'batch': (previous or {}).get('batch', 0)+1}}
+            'sequence': {'version': 2, 'waiting': len(players) < minimum, 'batch': (previous or {}).get('batch', 0)+1,
+                         'cycle':(previous or {}).get('cycle',1),'cycle_start_number':(previous or {}).get('cycle_start_number',0),
+                         'generation':(previous or {}).get('generation',0)}}
     if len(players) < minimum:
         return base
     if options.get('doubles_category') == 'mixed' and sum(p.get('gender') == 'male' for p in participants) != sum(p.get('gender') == 'female' for p in participants):
@@ -96,7 +98,7 @@ def build(participants, options, seed, history=(), previous=None):
         return base
     validate_roster(participants, options, 'match_sequence')
     done = [m for m in history if m.get('status') == 'completed' and m.get('side_a') and m.get('side_b')]
-    completed = {contest_key(m) for m in done}
+    completed = {contest_key(m) for m in done if m.get('number',0)>base['sequence']['cycle_start_number'] or not m.get('number')}
     played = {p: 0 for p in players}
     partnered = {}
     for game in done:
@@ -145,11 +147,27 @@ def build(participants, options, seed, history=(), previous=None):
                         first = _first_appearance_cost(remaining, played, players, discipline)
                         candidates.append(((first, sum(team_key(t) in partnered for t in teams), 0, 0, 0), teams))
             if not candidates:
+                latest=max([m.get('number',0) for m in done]+[0])
+                if done and (latest>base['sequence']['cycle_start_number'] or not latest):
+                    next_cycle={**base['sequence'],'cycle':base['sequence']['cycle']+1,'cycle_start_number':latest}
+                    # Legacy algorithm callers may not supply match numbers.
+                    if not latest:
+                        fresh=build(participants,options,seed,(),next_cycle)
+                        fresh['sequence'].update(cycle=next_cycle['cycle'])
+                        return fresh
+                    return build(participants,options,seed,history,next_cycle)
                 return base
         teams = min(candidates, key=lambda candidate: candidate[0])[1]
     remaining = [match(a, b, group_id='A') for a, b in combinations(teams, 2)
                  if tuple(sorted((team_key(a), team_key(b)))) not in completed]
     ordered = _order(remaining, played, players, discipline)
+    if not ordered and done:
+        latest=max([m.get('number',0) for m in done]+[0])
+        if latest>base['sequence']['cycle_start_number'] or not latest:
+            nxt={**base['sequence'],'cycle':base['sequence']['cycle']+1,'cycle_start_number':latest}
+            return build(participants,options,seed,history if latest else (),nxt)
+    for game in ordered:
+        game['stage']=f"sequence/{base['sequence']['cycle']}/{base['sequence']['cycle_start_number']}"
     base['matches'] = number_matches(ordered)
     base['sequence'].update(teams=teams, resting=[p for p in players if all(p not in t['members'] for t in teams)])
     return base

@@ -12,3 +12,5 @@ The root [MIT License](LICENSE) covers Robort's own code and documentation. It d
 Python packages are installed through [requirements.lock](requirements.lock). Their distribution metadata supplies their respective license terms. Browser-test tooling is installed separately, not bundled into the application frontend.
 
 Python 依赖通过锁定文件安装，各依赖保留发行包中的许可声明。浏览器测试工具单独安装，不打包进应用前端。
+
+- [python-qrcode](https://github.com/lincolnloop/python-qrcode): BSD-3-Clause; deterministic public enrollment QR generation.

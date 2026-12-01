@@ -124,10 +124,10 @@ class MemberPortalTests(CoreFixture):
 
     def test_scope_revocation_and_disabled_capability_take_effect_for_open_page(self):
         self.session();data=self.selection()
-        self.platform.update(self.admin,self.member.id,{'slot_keys':[]})
-        self.assertEqual(self.post('enrollments',data).status_code,400)
+        for bot in self.bots:self.platform.update(self.admin,bot['id'],{'slot_keys':[]})
+        self.assertEqual(self.post('enrollments',data).status_code,403)
         self.platform.update(self.admin,self.member.id,{'capabilities':['registration']})
-        self.assertEqual(self.client.get('/member/session').status_code,403)
+        self.assertEqual(self.client.get('/member/session').status_code,200)
 
     def test_expired_member_sees_choices_but_cannot_make_new_booking(self):
         from app.membership_terms import MembershipTerms
@@ -152,12 +152,12 @@ class MemberPortalTests(CoreFixture):
         self.s.enroll('1002','other',number=2)
         self.session()
         rows=self.client.get('/member/sessions',params={'day':self.now.date().isoformat()}).json()['sessions']
-        self.assertEqual([r['external_substitute'] for r in rows],[False,True])
+        self.assertEqual([r['external_substitute'] for r in rows],[False,False])
         self.assertTrue(all(r['own']==[] for r in rows))
         data=self.selection()|{'session_id':rows[1]['id']}
         self.assertEqual(self.post('enrollments',data).status_code,200)
         choices=self.client.get('/member/sessions',params={'day':data['day']}).json()['sessions']
-        self.assertEqual(choices[1]['own'][0]['category'],'替补')
+        self.assertEqual(choices[1]['own'][0]['category'],'正式')
 
     def test_ongoing_session_accepts_enrollment_but_finished_session_does_not(self):
         self.now=self.now.replace(hour=18)
@@ -201,19 +201,17 @@ class MemberPortalTests(CoreFixture):
         self.assertEqual(response.status_code,200,response.text)
         self.csrf=response.json()['csrf_token']
         profile=self.client.get('/member/session').json()
-        self.assertEqual(profile['bot_id'],target);self.assertEqual(profile['name'],'小李')
+        self.assertEqual(profile['bot_id'],'');self.assertEqual(profile['name'],'小李')
         self.assertEqual(self.post('enrollments',self.selection()).status_code,200)
         self.assertEqual({r['user_id'] for r in self.s.registrations()['registrations']},{'1001'})
 
-    def test_public_entry_cannot_choose_an_ineligible_or_unknown_bot(self):
+    def test_public_entry_legacy_bot_hint_does_not_change_identity(self):
         self.account();self.assertEqual(self.post('logout').status_code,200)
         self.platform.update(self.admin,self.bots[1]['id'],{'capabilities':['registration']})
         for target in (self.bots[1]['id'],'f'*32):
             response=self.client.post('/member/login',json={'login':'member.one','password':'long-member-password','bot_id':target})
-            self.assertEqual(response.status_code,403,response.text)
-        self.assertEqual(self.client.get('/member/session').status_code,403)
-        with connect(self.platform.path) as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM member_web_tokens WHERE kind='password_session'").fetchone()[0],0)
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(self.client.get('/member/session').json()['name'],'小李')
         response=self.client.post('/member/login',json={'login':'member.one','password':'long-member-password','bot_id':'invalid'})
         self.assertEqual(response.status_code,400)
 
@@ -229,7 +227,7 @@ class MemberPortalTests(CoreFixture):
                 response=client.post('/member/login',json={'login':login,'password':password,'bot_id':self.bots[1]['id']})
                 self.assertEqual(response.status_code,200,response.text)
                 self.assertEqual(client.get('/member/session').json()['name'],name)
-                self.assertEqual(client.get('/member/session').json()['bot_id'],self.bots[1]['id'])
+                self.assertEqual(client.get('/member/session').json()['bots'],[])
             self.assertNotEqual(self.client.cookies.get('gather_member'),second.cookies.get('gather_member'))
 
     def test_silent_web_booking_stays_in_roster_without_any_group_message(self):
