@@ -45,7 +45,23 @@ function paintSummary(){
   q('#member-summary').innerHTML=rows.map(([name,value,note])=>`<div class="summary-stat"><span>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
 }
 function paintTrend(){
-  const recorded=overview.trend,counts=new Map(recorded.map(r=>[r.date,r.count])),rows=Array.from({length:30},(_,i)=>{const day=new Date(member.today+'T12:00:00');day.setDate(day.getDate()-29+i);const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');return {date,count:counts.get(date)||0};}),max=Math.max(1,...rows.map(r=>r.count));q('#trend').innerHTML=recorded.length?rows.map(r=>`<div class="trend-bar" style="height:${Math.max(4,r.count/max*100)}%" role="img" aria-label="${esc(r.date)}，${r.count}次" title="${esc(r.date)} · ${r.count}次"></div>`).join(''):'<span class="trend-empty">近30天暂无报名记录</span>';
+  // Presentation only: retain the existing rolling window and server counts.
+  const counts=new Map(overview.trend.map(row=>[row.date,row.count]));
+  const rows=Array.from({length:30},(_,index)=>{
+    const day=new Date(member.today+'T12:00:00');day.setDate(day.getDate()-29+index);
+    const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
+    return {date,count:counts.get(date)||0};
+  });
+  const maximum=Math.max(1,...rows.map(row=>row.count)),total=rows.reduce((value,row)=>value+row.count,0);
+  const startDay=new Date(rows[0].date+'T12:00:00'),offset=(startDay.getDay()+6)%7;
+  const weeks=Math.ceil((offset+rows.length)/7),cells=Array.from({length:weeks*7},(_,index)=>{
+    const row=rows[index-offset];
+    if(!row)return '<span class="gs-trend-spacer" aria-hidden="true"></span>';
+    const level=row.count?Math.max(1,Math.ceil(row.count/maximum*4)):0;
+    return `<span class="gs-trend-day" tabindex="0" role="img" aria-label="${esc(row.date)}，${row.count}次" data-level="${level}"><i class="gs-trend-dot" aria-hidden="true"></i><span class="gs-trend-detail" aria-hidden="true">${esc(row.date)} · ${row.count}次</span></span>`;
+  }).join('');
+  const firstMonth=String(Number(rows[0].date.slice(5,7)))+'月',lastMonth=String(Number(rows[rows.length-1].date.slice(5,7)))+'月';
+  q('#trend').innerHTML=`<div class="gs-trend-overview"><strong>${total}<span>次</span></strong><span>${rows[0].date} — ${rows[rows.length-1].date}</span>${overview.trend.length?'':'<span class="trend-empty">近30天暂无报名记录</span>'}</div><div class="gs-trend-matrix"><div class="gs-trend-months" aria-hidden="true"><span>${firstMonth}</span>${lastMonth===firstMonth?'':`<span>${lastMonth}</span>`}</div><div class="gs-trend-grid">${cells}</div></div>`;
 }
 async function showView(view){
   if(!views.has(view))return;activeView=view;all('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==view);all('[data-view]').forEach(el=>el.setAttribute('aria-current',el.dataset.view===view?'page':'false'));
@@ -82,7 +98,7 @@ function params(form){const values=new URLSearchParams();for(const [key,value] o
 async function loadActivities(more=false){
   const epoch=identityVersion,version=++activityVersion,query=params(q('#activity-filters'));query.set('offset',more?activityRows.length:0);
   const data=await api('activities?'+query);if(epoch!==identityVersion||version!==activityVersion)return;activityRows=more?[...activityRows,...data.rows]:data.rows;
-  q('#activities').innerHTML=activityRows.length?'<div class="activity-list">'+activityRows.map((r,i)=>`<article class="activity-row"><div><h3>${esc(r.venue_name)} · ${r.number?'第'+r.number+'场':esc(r.session_name)}</h3><p>${esc(r.date)} · ${esc(r.start)}–${esc(r.end)}</p></div><div class="activity-person">${esc(r.name)}<small>${r.status==='cancelled'?'已取消':{ongoing:'进行中',upcoming:'已报名',past:'历史记录'}[r.phase]}</small></div>${r.can_cancel?`<button type="button" data-cancel-record="${i}">${r.guest_index?'取消同行':'取消本人'}</button>`:''}</article>`).join('')+'</div>':'<p class="empty">暂无符合条件的报名记录。</p>';
+  q('#activities').innerHTML=activityRows.length?'<div class="activity-list">'+activityRows.map((r,i)=>`<article class="activity-row"><time class="gs-activity-date" datetime="${esc(r.date)}" aria-label="${esc(r.date)}"><strong aria-hidden="true">${esc(r.date.slice(-2))}</strong><span aria-hidden="true">${esc(r.date.slice(0,7))}</span></time><div class="gs-activity-description"><h3>${esc(r.venue_name)} · ${r.number?'第'+r.number+'场':esc(r.session_name)}</h3><p>${esc(r.start)}–${esc(r.end)}</p></div><div class="activity-person">${esc(r.name)}<small>${r.status==='cancelled'?'已取消':{ongoing:'进行中',upcoming:'已报名',past:'历史记录'}[r.phase]}</small></div>${r.can_cancel?`<button type="button" data-cancel-record="${i}">${r.guest_index?'取消同行':'取消本人'}</button>`:''}</article>`).join('')+'</div>':'<p class="empty">暂无符合条件的报名记录。</p>';
   q('#activities-more').hidden=activityRows.length>=data.count;
 }
 function team(people){return people.map(p=>p.name).join('，');}

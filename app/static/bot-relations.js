@@ -46,7 +46,7 @@ function bindRelationGraph(){
   const scale=value=>{zoom=Math.min(1.5,Math.max(.4,value));canvas.style.transform=`scale(${zoom})`;world.style.width=`${Number(world.dataset.width)*zoom}px`;world.style.height=`${Number(world.dataset.height)*zoom}px`;};
   $$('[data-graph-zoom]').forEach(button=>button.onclick=()=>scale(zoom+Number(button.dataset.graphZoom)));
   $('[data-graph-fit]').onclick=()=>scale(Math.min(1,area.clientWidth/Number(world.dataset.width)));
-  if(area.clientWidth>=600)scale(Math.min(1,area.clientWidth/Number(world.dataset.width)));
+  if(area.clientWidth>0 && Number(world.dataset?.width)>0)scale(Math.min(1,area.clientWidth/Number(world.dataset.width)));
   $('[data-graph-filter]').onchange=event=>{state.botGroupFilter=event.target.value;renderRoute();};
   $$('[data-graph-group]').forEach(button=>button.onclick=()=>{state.botGroupFilter=button.dataset.graphGroup;renderRoute();});
   area.addEventListener('keydown',event=>{const edge=event.target.closest('.relation-edge');if(edge&&(event.key==='Enter'||event.key===' ')){event.preventDefault();editChannelScope(edge.dataset.botId,edge.dataset.id);}});

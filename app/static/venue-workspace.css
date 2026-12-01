@@ -1,9 +1,9 @@
 .venue-description{font-size:12px;margin:10px 0 14px;overflow-wrap:anywhere;white-space:pre-line}
 .venue-attributes{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 0}
-.venue-attributes>div{display:flex;gap:6px;align-items:baseline;max-width:100%;padding:6px 9px;background:#f1f6f6;border:1px solid #e1eceb;border-radius:6px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.venue-attributes>div{display:flex;gap:6px;align-items:baseline;max-width:100%;padding:6px 9px;background:var(--gs-surface);border:1px solid var(--gs-line);border-radius:var(--gs-radius-small);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .venue-attributes dt{color:var(--muted);flex-shrink:0;max-width:45%;font-weight:400}
 .venue-attributes dd{margin:0;color:var(--ink);font-weight:600;min-width:0}
-.venue-attribute-editor{margin:22px 0;padding:18px;background:#f6f9f9;border:1px solid var(--line);border-radius:10px}
+.venue-attribute-editor{margin:22px 0;padding:18px;background:var(--gs-surface);border:1px solid var(--line);border-radius:var(--gs-radius-inner)}
 .venue-attribute-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .venue-attribute-heading h3{font-size:14px;margin:0}
 .venue-attribute-row{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1.35fr) auto;gap:10px;align-items:end;margin-top:14px}
