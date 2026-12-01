@@ -6,7 +6,13 @@ from app.security import Platform
 from app.password_auth import PasswordAuth
 
 
-def main():
+def main() -> None:
+    """Initialize ``--state``'s first admin password through a hidden TTY prompt.
+
+    Refuse an already-initialized password or mismatching confirmation; use the
+    authenticated administration page to change an existing password. The script
+    never accepts a password argument or prints the submitted secret.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument('--state', default='state/local')
     args = parser.parse_args()

@@ -178,6 +178,17 @@ class ClubHub:
                                 secure=request.url.scheme == 'https', samesite='strict', path='/platform', max_age=86400)
             return response
 
+        # Aggregate capacity belongs to the platform, never a club-selected scope.
+        from .storage_api import mount_storage_api
+        mount_storage_api(web, self.directory.root, auth, self.clock)
+
+        @web.get('/platform/api/migration-guide')
+        def migration_guide(current=Depends(auth)):
+            """Download the operator runbook without exposing any private settings."""
+            return FileResponse(root.parent / 'docs' / 'SYSTEM_MIGRATION.zh-CN.md',
+                                media_type='text/markdown; charset=utf-8',
+                                filename='GatherSpace-Migration.zh-CN.md')
+
         @web.get('/platform')
         @web.get('/platform/')
         def page():

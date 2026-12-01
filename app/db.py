@@ -4,24 +4,47 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import json
 import sqlite3
+from typing import Any, Iterator
 
 TZ = timezone(timedelta(hours=8), 'Asia/Shanghai')
 
 
-def now():
+def now() -> datetime:
+    """Return an aware timestamp in the club's fixed UTC+8 business timezone."""
     return datetime.now(TZ)
 
 
-def stamp(value=None):
+def stamp(value: datetime | None = None) -> str:
+    """Serialize ``value`` (or the current time) with timezone and second precision.
+
+    Callers should supply timezone-aware datetimes. This is the database format,
+    not a user-facing date label; compare parsed instants when offsets may differ.
+    """
     return (value or now()).astimezone(TZ).isoformat(timespec='seconds')
 
 
-def dumps(value):
+def dumps(value: Any) -> str:
+    """Encode JSON-compatible values compactly while retaining readable Unicode."""
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 
 
 @contextmanager
-def connect(path, write=False):
+def connect(path: str | Path, write: bool = False) -> Iterator[sqlite3.Connection]:
+    """Open a short-lived SQLite connection and optionally own a write transaction.
+
+    Args:
+        path: Trusted database path from a server-created context.
+        write: Acquire ``BEGIN IMMEDIATE`` before yielding. Commit on successful
+            exit and roll back on any exception, including cancellation.
+
+    Yields:
+        A connection returning ``sqlite3.Row`` objects with foreign keys enabled.
+        With ``write=False`` statements use SQLite autocommit; it is not a
+        read-only security boundary. Pass an existing connection to nested domain
+        operations instead of opening another writer inside the same transaction.
+
+    The connection always closes. Exceptions propagate to the API/service caller.
+    """
     conn = sqlite3.connect(str(path), timeout=30, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys=ON')
@@ -57,7 +80,13 @@ DEFAULT_SLOTS = [
 ]
 
 
-def initialize(path):
+def initialize(path: str | Path) -> None:
+    """Create or additively migrate one club's business schema and initial rules.
+
+    ``path`` must be the trusted workspace database, never a user-supplied upload
+    path. Existing rows and historical snapshots are retained. This function owns
+    several transactions and must not run inside a caller-owned write transaction.
+    """
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as db:
         db.execute('PRAGMA journal_mode=WAL')
@@ -147,6 +176,11 @@ def initialize(path):
             db.executemany('INSERT INTO slots(venue_id,definition) VALUES(1,?)', [(dumps(s),) for s in DEFAULT_SLOTS])
 
 
-def audit(db, actor, action, detail):
+def audit(db: sqlite3.Connection, actor: object, action: str, detail: Any) -> None:
+    """Append an audit row using the caller's connection and transaction.
+
+    ``detail`` must be JSON-compatible and must not include credentials. No commit
+    occurs here, so the business change and its audit record succeed together.
+    """
     db.execute('INSERT INTO audit(actor,action,detail,created_at) VALUES(?,?,?,?)',
                (str(actor), action, dumps(detail), stamp()))

@@ -1,6 +1,7 @@
 """Compute each club reminder once and fan out to explicit group channels."""
 import asyncio
 import logging
+import sqlite3
 from datetime import datetime
 from .db import now, TZ
 from .service import Service
@@ -17,6 +18,8 @@ class Scheduler:
         self.last_tick=clock();self.running=True;self.last_cleanup=None
         self.notifications=Notifications(platform,clock)
         self.identity_notifications=IdentityNotifications(platform,clock)
+        from .storage import StorageMonitor
+        self.storage_monitor=StorageMonitor(platform,clock)
     def recover(self):
         seen=set()
         for ctx in self.platform.system_contexts():
@@ -27,6 +30,10 @@ class Scheduler:
     def tick(self,at=None):
         at=at or self.clock();previous=self.last_tick;self.last_tick=at
         ctx=self.platform.workspace_context()
+        # Capacity inspection must not interrupt business reminders if a file
+        # temporarily cannot be inspected or a destination needs maintenance.
+        try:self.storage_monitor.tick(at)
+        except (OSError,ValueError,sqlite3.Error):log.warning('Storage capacity check needs administrator attention')
         if self.last_cleanup is None or (at-self.last_cleanup).total_seconds()>=3600:
             from .table_images import cleanup
             cleanup(ctx,self.clock);self.last_cleanup=at

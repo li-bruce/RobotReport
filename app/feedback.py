@@ -36,6 +36,8 @@ def normalize(value):
 
 
 def enabled(ctx, kind):
+    if kind == 'storage_alert':
+        return supports(ctx, 'management')
     if kind == 'announcement':
         return True
     definition = next((row for row in DEFINITIONS if row[0] == kind), None)
@@ -46,6 +48,9 @@ def enabled(ctx, kind):
 
 
 def require(ctx, kind):
+    if kind == 'storage_alert':
+        from .bot_capabilities import require_capability
+        return require_capability(ctx, 'management')
     if kind != 'announcement' and getattr(ctx, 'notification_types', None) is None:
         definition = next((row for row in DEFINITIONS if row[0] == kind), None)
         if definition:

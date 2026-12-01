@@ -99,6 +99,7 @@ def ensure_schema(db):
 
 
 def publish_tables(text, ctx, db, clock=now):
+    from .storage import save_asset, StorageFull, StorageUnavailable
     blocks = list(table_blocks(text))
     if not blocks:
         return text
@@ -111,12 +112,23 @@ def publish_tables(text, ctx, db, clock=now):
     folder = ctx.root / 'tables'
     folder.mkdir(exist_ok=True)
     lines = text.splitlines()
+    generated = []
     for start, end, title, headers, rows in reversed(blocks):
         links = []
         for page in render_pages(headers, rows):
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
-            (folder / (digest + '.png')).write_bytes(page)
+            path = folder / (digest + '.png')
+            try:
+                save_asset(ctx, path, page)
+            except (StorageFull, StorageUnavailable):
+                # Text remains a complete, readable fallback when images no
+                # longer fit. Remove only files created by this invocation.
+                for old_path, old_digest in generated:
+                    old_path.unlink(missing_ok=True)
+                    db.execute('DELETE FROM generated_tables WHERE token_hash=?', (old_digest,))
+                return text
+            generated.append((path, digest))
             db.execute('INSERT INTO generated_tables VALUES(?,?,?)', (digest, stamp(clock() + timedelta(hours=24)), stamp(clock())))
             links.append(f'![{title.replace("[", "").replace("]", "")}表格]({base}/public/tables/{ctx.id}.{token})')
         lines[start:end] = ['\n\n'.join(links)]

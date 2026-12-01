@@ -270,10 +270,19 @@ def test_platform_assigns_only_local_approved_members(hub):
     assert Members(ctx).get('local')['roles'] == []
 
 
-def test_recreate_app_keeps_clubs_credentials_and_ownership(hub):
-    root, client, _ = hub
-    club, prefix, child = new_club(hub)
-    seed(child)
+def test_recreate_app_keeps_clubs_credentials_and_ownership(tmp_path, monkeypatch):
+    monkeypatch.setattr(PasswordAuth, 'ITERATIONS', 1000)
+    settings = LocalEnv(process={'ROBORT_PLATFORM_ADMIN_PASSWORD': PLATFORM, 'ROBORT_LIVE_SEND': '0'})
+    root = create_app(tmp_path, TOKEN, start_scheduler=False, live=False, _settings=settings)
+    root.state.passwords.set_initial(OLD)
+    with TestClient(root) as client:
+        response = client.post('/platform/auth/login', json={'password': PLATFORM})
+        assert response.status_code == 200
+        headers = {'X-CSRF-Token': response.json()['csrf_token']}
+        club, prefix, child = new_club((root, client, headers))
+        seed(child)
+    # A restart ends the old lifespan first. Two simultaneously running roots
+    # correctly fail the installation lease instead of sharing job queues.
     rebuilt = create_app(root.state.platform.root, start_scheduler=False, live=False)
     with TestClient(rebuilt) as another:
         assert another.post('/platform/auth/login', json={'password': PLATFORM}).status_code == 200

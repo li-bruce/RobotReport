@@ -212,3 +212,12 @@ Daily competitions include a dynamic match sequence: round-robin teams, rotating
 Event archives separate daily and large competitions, with indexed photos and videos and personal media collections.
 
 Daily albums accept member photos and videos without creating a competition, with automatic date, group and activity labels.
+
+
+## Complete backups and capacity
+
+Export a consistent bundle of every club, database, photo/video, private configuration and matching application source. Windows and Linux restore scripts rebuild a new installation in local review mode before live notifications are enabled. See [System migration](docs/SYSTEM_MIGRATION.zh-CN.md).
+
+Platform administrators configure the shared storage limit under **Platform → Data and migration**. The initial limit is20GiB, with warnings at80%; only bots with management capability send capacity notices. Full storage pauses new media uploads while registration and history remain available. See [Storage quota](docs/STORAGE_QUOTA.zh-CN.md).
+
+For maintainers: [Development guide](docs/DEVELOPMENT_GUIDE.zh-CN.md) and [architecture review](docs/ARCHITECTURE_REVIEW.zh-CN.md).

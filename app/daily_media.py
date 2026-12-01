@@ -7,6 +7,7 @@ from .db import connect,stamp,dumps,audit
 from .members import Members
 from .media import validate_event_file
 from .service import day_value
+from .storage import save_asset
 
 
 def ensure_schema(db):
@@ -112,7 +113,7 @@ class DailyMedia:
                     if info['snapshot']:
                         s=info['snapshot'];automatic.extend([self.label('场次:','第'+str(s['number'])+'场'),self.label('时段:',s['start']+'–'+s['end'])])
                     automatic=list(dict.fromkeys(automatic));labels=list(dict.fromkeys(automatic+info['labels']))
-                    media_id=uuid.uuid4().hex;path=folder/(media_id+'.bin');path.write_bytes(content);at=stamp(self.clock())
+                    media_id=uuid.uuid4().hex;path=folder/(media_id+'.bin');save_asset(self.ctx,path,content);at=stamp(self.clock())
                     db.execute('INSERT INTO media VALUES(?,?,?,?,?,?,?,?,?)',(media_id,name,path.name,mime,kind,len(content),None,info['caption'],at))
                     db.execute('INSERT INTO daily_media(media_id,scope_id,owner_id,owner_name,activity_date,venue_id,venue_name,session_id,session_json,auto_tags,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                                (media_id,self.ctx.scope_id,self.ctx.actor,person['name'],info['day'],info['venue_id'],info['venue_name'],info['session_id'],dumps(info['snapshot']),dumps(automatic),at))

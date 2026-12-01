@@ -11,6 +11,7 @@ from .db import connect, stamp, now, audit
 from .security import digest
 from .service import Service
 from .messages import escape, safe_markdown
+from .storage import save_asset
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_EVENT_BYTES = 100 * 1024 * 1024
@@ -139,7 +140,7 @@ class Media:
         folder = self.ctx.root / 'uploads'
         folder.mkdir(exist_ok=True)
         path = folder / (media_id + '.bin')
-        path.write_bytes(content)
+        save_asset(self.ctx, path, content)
         try:
             with connect(self.ctx.db_path, True) as db:
                 db.execute('INSERT INTO media VALUES(?,?,?,?,?,?,?,?,?)',

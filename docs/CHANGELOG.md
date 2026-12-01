@@ -1,5 +1,12 @@
 # Changes
 
+## v1.0 · 2026-12-02 · System portability and storage
+
+- Complete offline export and verified restore, including all clubs, media, configuration and matching source.
+- Platform capacity settings and management-bot warnings; full storage protects new media writes.
+- Reproducible architecture inspection, current developer map and documented transaction/scope APIs.
+
+
 ## v1.0 · 2026-12-02 · Member home and continuing match sequences
 
 - Unify club member login and automatically resolve primary or external-reserve booking routes. Add a mobile member home with activities, match statistics, reviewed profile changes, avatars and password management.

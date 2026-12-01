@@ -1,6 +1,6 @@
 """FastAPI entrypoint. Default run is local simulation; opt in to real sending."""
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 import csv
 import hashlib
@@ -35,6 +35,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=None, clock=now, env_file=None, *, _club_id=None, _settings=None):
+    """Build one installation or trusted child club without racing an export.
+
+    ``state_dir`` owns private data; ``_club_id`` is supplied only by ClubHub.
+    The short construction lease protects schema/config initialization. Lifespan
+    reacquires it before serving requests and retains it through task shutdown.
+    """
+    from .portability import runtime_lease
+    settings = _settings or env_settings.load(env_file, explicit_state=state_dir is not None)
+    root = Path(state_dir or settings.get('ROBORT_STATE_DIR', str(ROOT / 'state' / 'local'))).resolve()
+    with runtime_lease(root) if _club_id is None else nullcontext():
+        return _build_app(root, bootstrap_token, start_scheduler, live, clock, env_file,
+                          _club_id=_club_id, _settings=settings)
+
+
+def _build_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=None, clock=now, env_file=None, *, _club_id=None, _settings=None):
+    """Compose domain services and routes; callers must hold the root state lease."""
     settings = _settings or env_settings.load(env_file, explicit_state=state_dir is not None)
     state_dir = Path(state_dir or settings.get('ROBORT_STATE_DIR', str(ROOT / 'state' / 'local'))).resolve()
     env_settings.bind(state_dir, settings)
@@ -51,6 +67,16 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
 
     @asynccontextmanager
     async def lifespan(app):
+        """Own the installation lease and start/stop all club background tasks."""
+        from .portability import runtime_lease
+        # One root process owns all clubs. Child lifespans share this lease.
+        with runtime_lease(state_dir) if _club_id is None else nullcontext():
+            async with running_services(app):
+                yield
+
+    @asynccontextmanager
+    async def running_services(app):
+        """Recover interrupted work, then close child tasks before releasing state."""
         from .ai_conversation import recover_interrupted
         recover_interrupted(platform.workspace_context(actor='startup',is_admin=False,source='system').db_path,clock)
         from .bot_connection import recover_interrupted as recover_connections

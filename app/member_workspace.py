@@ -123,7 +123,8 @@ class MemberWorkspace:
         except Exception as exc:raise ValueError('图片无法读取，请选择PNG、JPEG或WebP照片') from exc
         folder=self.ctx.root/'avatars';folder.mkdir(exist_ok=True)
         name=hashlib.sha256(out.getvalue()+secrets.token_bytes(16)).hexdigest()+'.png';path=folder/name
-        path.write_bytes(out.getvalue())
+        from .storage import save_asset
+        save_asset(self.ctx, path, out.getvalue())
         try:
             with connect(self.ctx.db_path,True) as db:
                 old=db.execute('SELECT filename FROM member_avatars WHERE scope_id=? AND user_id=?',(self.ctx.scope_id,self.ctx.actor)).fetchone()

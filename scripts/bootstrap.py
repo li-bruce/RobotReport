@@ -9,7 +9,18 @@ from app.members import Members
 from app.people import People
 
 
-def bootstrap(root, demo=False):
+def bootstrap(root: str | Path, demo: bool = False) -> Path:
+    """Initialize a local state tree and return its private credential-file path.
+
+    Args:
+        root: Destination state directory. Use a separate directory for demos;
+            creating a ``Platform`` can perform additive schema initialization.
+        demo: Seed two disconnected bots and sample members only when no bot
+            exists. Never enable this flag for a production state directory.
+
+    Existing administrator tokens are preserved. No scheduler or message sender
+    starts, and the token is written only to ``admin.local.json``, not stdout.
+    """
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     credentials = root / 'admin.local.json'

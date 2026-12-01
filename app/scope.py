@@ -7,6 +7,11 @@ from .bot_capabilities import normalize_capabilities
 
 
 def intersect(left, right):
+    """Intersect optional allowlists while retaining the order of ``left``.
+
+    ``None`` means unrestricted; an empty iterable means no permitted values.
+    Return a tuple, or ``None`` when both inputs are unrestricted.
+    """
     if left is None:
         return None if right is None else tuple(right)
     if right is None:
@@ -15,6 +20,22 @@ def intersect(left, right):
 
 
 def refresh_context(ctx):
+    """Reload a trusted bot context's current business scope and channel binding.
+
+    Args:
+        ctx: Server-authenticated ``BotContext``; never construct it from request
+            fields. Workspace contexts already represent backend authority.
+
+    Returns:
+        An immutable replacement with current venues, stable slot keys, command
+        capabilities, feedback permissions and reserve policies.
+
+    Raises:
+        PermissionError: The bot/channel was disabled, archived or rebound.
+
+    Reads registry and business data only. Membership and role authorization are
+    checked separately by the domain operation at execution time.
+    """
     if not ctx.platform_root or ctx.id == 'workspace':
         return ctx
     with connect(ctx.platform_root / 'registry.sqlite3') as db:
@@ -61,6 +82,11 @@ def refresh_context(ctx):
 
 
 def snapshot(session):
+    """Copy available historical identity/time fields from a row or mapping.
+
+    The returned plain dictionary is safe to serialize with a registration. Later
+    venue or schedule edits must not overwrite that registration's frozen values.
+    """
     return {k: session[k] for k in ('id','venue_id','venue_name','date','name','start','end','slot_key') if k in session.keys()}
 
 
@@ -70,6 +96,12 @@ def slot_locations(path):
 
 
 def slot_catalog(path):
+    """Return stable slot-key metadata from weekly, date-specific and holiday rules.
+
+    ``path`` is one club's business database. Historical session metadata fills
+    missing keys only, so discontinued slots remain understandable in old records.
+    This catalog is descriptive; it does not authorize booking a slot.
+    """
     with connect(path) as db:
         result = {'slot:'+str(r['id']): json.loads(r['definition']) | {'venue_id':r['venue_id']} for r in db.execute('SELECT * FROM slots')}
         for row in db.execute('SELECT * FROM special_dates'):
@@ -85,11 +117,23 @@ def slot_catalog(path):
 
 
 def special_rules(venue_id, day, rules):
+    """Copy special-date rules, retaining or deterministically deriving slot keys.
+
+    ``venue_id`` and ISO ``day`` identify the schedule; ``rules`` is a sequence of
+    rule mappings. The hash is an identity key, not a credential or security hash.
+    Inputs are not mutated.
+    """
     return [dict(rule, slot_key=rule.get('slot_key') or 'special:' + hashlib.md5(
         dumps([venue_id, day, rule.get('name'), rule.get('start'), rule.get('end')]).encode()).hexdigest()) for rule in rules]
 
 
 def initialize_scope(path):
+    """Add stable slot identities and frozen registration snapshots to legacy data.
+
+    ``path`` is the trusted club business database. The migration owns its write
+    transaction, is safe to call again, and uses a distinct legacy key when an old
+    session cannot be matched to exactly one rule. It never guesses across venues.
+    """
     with connect(path) as check:
         if check.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_changes'").fetchone():
             return
