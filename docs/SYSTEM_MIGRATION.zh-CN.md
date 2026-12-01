@@ -23,19 +23,22 @@
 
 迁移要求数据库与文件处于同一时间点。因此导出前短暂停止**本系统**的所有进程、定时脚本及工作进程；其他应用无需停止。运行租约会阻止正在运行的本系统被导出，数据库写锁和文件变更检查提供额外校验。旧版本尚未使用运行租约时，`--service-name` 还能核验 systemd 服务确实已停止。
 
-Linux 示例，请替换服务名和路径：
+**导出、恢复和启动都使用应用的同一个服务账户。** Linux 可用 `systemctl show gatherspace.service --property=User --value` 确认账户。下面用 `gatherspace` 用户和组举例，请替换为实际账户。只有停止/启动系统服务、创建目录等运维操作使用 sudo；不要直接用 root 执行 Python 导出或首次启动，否则 state 中的 `.runtime.lock`、SQLite 日志等可能归 root 所有，导致原服务重启失败。备份目录与恢复目录的父目录须允许该账户写入，私有 env 和源码须允许该账户读取。
+
+Linux 示例，请替换服务名、账户和路径；备份目录在首次使用时准备：
 
 ```bash
+sudo install -d -m 700 -o gatherspace -g gatherspace /srv/gatherspace-backups
 sudo systemctl stop gatherspace.service
-python3 scripts/export_system.py \
+sudo -u gatherspace -- python3 scripts/export_system.py \
   --state /srv/gatherspace/state/production \
   --env-file /srv/gatherspace/private/.env.local \
-  --output /srv/backups/gatherspace-20261202.zip \
+  --output /srv/gatherspace-backups/gatherspace-20261202.zip \
   --service-stopped --service-name gatherspace.service
 sudo systemctl start gatherspace.service
 ```
 
-Windows：先关闭运行本系统的进程，再执行：
+Windows：先关闭运行本系统的进程，使用原服务账户或具有同等目录读写权限的账户执行：
 
 ```powershell
 python scripts/export_system.py `
@@ -55,8 +58,13 @@ python scripts/export_system.py `
 
 **Linux：**
 
+先在新机器创建与应用服务账户对应的私有恢复父目录，并确保该账户可读取迁移包。不要预先创建最终的 `restored` 目录：
+
 ```bash
-bash scripts/restore_system.sh /srv/backups/gatherspace-20261202.zip /srv/gatherspace-restored --start
+sudo install -d -m 700 -o gatherspace -g gatherspace /srv/gatherspace-recovery
+sudo -u gatherspace -- bash scripts/restore_system.sh \
+  /srv/gatherspace-backups/gatherspace-20261202.zip \
+  /srv/gatherspace-recovery/restored --start
 ```
 
 **Windows PowerShell：**
@@ -85,13 +93,14 @@ gatherspace-restored/
 只校验文件、不解包：
 
 ```bash
-python3 scripts/restore_system.py gatherspace-20261202.zip --verify-only
+sudo -u gatherspace -- python3 scripts/restore_system.py gatherspace-20261202.zip --verify-only
 ```
 
 只解包、不安装依赖或启动：
 
 ```bash
-python3 scripts/restore_system.py gatherspace-20261202.zip /srv/gatherspace-restored
+sudo -u gatherspace -- python3 scripts/restore_system.py \
+  gatherspace-20261202.zip /srv/gatherspace-recovery/restored
 ```
 
 默认导出/解包上限 100 GiB、100,000 个文件。更大的可信安装可在导出和恢复命令同时传入 `--max-gib 200`（上限 1 PiB）；Linux 一键脚本同样接受 `--max-gib`，PowerShell 使用 `-MaxGiB 200`。这个防解包膨胀上限与后台的业务存储配额分别配置。超过 100,000 个文件的安装需先调整并测试工具的文件数与清单大小预算，不会静默遗漏文件。
@@ -110,8 +119,8 @@ python3 scripts/restore_system.py gatherspace-20261202.zip /srv/gatherspace-rest
 Linux 正式启动（保持原系统已停止）：
 
 ```bash
-/srv/gatherspace-restored/application/.venv/bin/python \
-  /srv/gatherspace-restored/application/scripts/run_restored.py \
+sudo -u gatherspace -- /srv/gatherspace-recovery/restored/application/.venv/bin/python \
+  /srv/gatherspace-recovery/restored/application/scripts/run_restored.py \
   --host 0.0.0.0 --port 9874 --enable-live
 ```
 
@@ -123,7 +132,7 @@ C:\GatherSpace-Restored\application\.venv\Scripts\python.exe `
   --host 0.0.0.0 --port 9874 --enable-live
 ```
 
-正式进程应使用单工作进程；`run_restored.py` 固定 `workers=1`。启动器清除继承的 `ROBORT_` 进程变量，使用恢复目录中的配置，避免误指向旧数据目录。Linux 可把上面的完整命令写入 systemd 的 `ExecStart`，设置专用服务用户、`WorkingDirectory=.../application`、`Restart=on-failure`，不要使用 root 长期运行。新服务没有通过核对前，保留旧机器与原迁移包作为回滚依据。
+正式进程应使用单工作进程；`run_restored.py` 固定 `workers=1`。启动器清除继承的 `ROBORT_` 进程变量，使用恢复目录中的配置，避免误指向旧数据目录。Linux 的 systemd 服务设置 `User=gatherspace`、`Group=gatherspace`、`WorkingDirectory=.../application`、`Restart=on-failure`；`ExecStart` 使用上面的 Python 绝对路径及参数，**不包含 `sudo -u gatherspace --` 前缀**。恢复与服务账户保持一致，避免以 root 生成应用数据。新服务没有通过核对前，保留旧机器与原迁移包作为回滚依据。
 
 ## 开发接口
 
