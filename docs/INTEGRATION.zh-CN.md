@@ -210,3 +210,15 @@ Create a daily event with `format="match_sequence"`; `options.discipline` defaul
 本人接口：`/member/overview`、activities、matches、events、profile、avatar。资料POST仅接受name、gender、phone、level、group_ids、show_level；需审核字段进入原申请队列。头像POST接收4 MiB以内原始PNG/JPEG/WebP，重新编码后仅本人可取。`/member/password` 验证current_password后保存password；initial-password只创建一次，原群确认找回流程保留。写操作校验同源、当前会员和CSRF，不接受代传用户身份。
 
 `/public/enrollment-qr.png` 仅编码本俱乐部公共/enroll，与每日开放提醒的文字链接一致，不带个人凭据。其他提醒只显示文字链接。对战序列每次展示10场，按会员持久保存查看位置；预览不记分，已完成历史保留，覆盖完成后进入新循环。
+
+## 赛事档案与个人素材
+
+- `GET /member/events?kind=daily|large` 查询本人分类赛事；`GET /member/events/{id}` 查看赛程、分组、积分、规则与成绩。
+- `GET /member/matches?record_kind=daily|large|casual` 对局与统计按同一分类筛选。
+- `GET /member/events/{id}/media`、`GET /member/collection` 支持 `tag`、`kind`、`offset`、`limit`。
+- `POST /member/media/{id}/collection` 提交 `selected`、个人 `tags`、`note`，必须使用本人会员会话与CSRF。
+- `GET /member/media/{id}/content[?download=true]`、`/thumbnail` 为鉴权原尺寸内容、下载与照片预览；视频支持Range。
+- `POST /api/tournaments/{id}/media` 为赛事multipart上传，含文件、caption、tags、visibility、captured_at；照片文件10MiB，MP4/WebM视频100MiB。
+- `GET /api/tournaments/{id}/archive`、`PATCH /api/media/{id}/metadata` 由赛事负责人或赛事管理员操作，编辑带expected_version。
+
+默认participants为本赛事人员可见，club为同俱乐部已审核会员可见。个人收录不扩大原素材访问范围。个人密码为8至1024字符，旧密码哈希继续有效。

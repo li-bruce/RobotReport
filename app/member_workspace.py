@@ -83,34 +83,21 @@ class MemberWorkspace:
         if status in ('ongoing','upcoming'):result.sort(key=lambda row:(row['date'],row['start'],row['guest_index']))
         return {'count':len(result),'offset':offset,'limit':limit,'rows':result[offset:offset+limit]}
 
-    def matches(self, date_from=None, date_to=None, offset=0, limit=30):
+    def matches(self, date_from=None, date_to=None, offset=0, limit=30, record_kind=''):
         from .casual import CasualMatches
         if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=100:raise ValueError('分页参数无效')
         engine=CasualMatches(self.ctx,self.clock)
-        rows=engine.history(self.ctx.actor,date_from,date_to)['matches']
-        stats=engine.statistics(self.ctx.actor,date_from,date_to)
+        rows=engine.history(self.ctx.actor,date_from,date_to,record_kind=record_kind)['matches']
+        stats=engine.statistics(self.ctx.actor,date_from,date_to,record_kind=record_kind)
         def clean(value):
             if isinstance(value,list):return [clean(item) for item in value]
             if isinstance(value,dict):return {key:clean(item) for key,item in value.items() if key not in ('user_id','guest_id','created_by')}
             return value
         return clean({'count':len(rows),'offset':offset,'limit':limit,'rows':rows[offset:offset+limit],'statistics':stats})
 
-    def events(self):
-        from .competitions import TournamentService
-        with connect(self.ctx.db_path) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='tour_events'").fetchone():return []
-            ids=[row[0] for row in db.execute('''SELECT DISTINCT e.id FROM tour_events e JOIN tour_participants p ON p.tournament_id=e.id
-                WHERE e.chat_id=? AND p.user_id=? AND p.guest_index=0 AND e.status NOT IN ('deleted','cancelled')
-                ORDER BY e.date DESC,e.id DESC LIMIT 100''',(self.ctx.scope_id,self.ctx.actor))]
-        engine=TournamentService(self.ctx.db_path,initialize=False);result=[]
-        for event_id in ids:
-            event=engine.get(event_id)
-            own={p['id'] for p in event['participants'] if p['user_id']==self.ctx.actor and not p['guest_index']}
-            matches=[{'number':m['number'],'side_a':m['side_a_name'],'side_b':m['side_b_name'],
-                      'status':m['status'],'scores':m['scores'],'winner':('a' if m['winner']==(m.get('side_a') or {}).get('id') else 'b') if m['winner'] else ''}
-                     for m in event['matches'] if any(own.intersection((m.get(side) or {}).get('members',[])) for side in ('side_a','side_b'))]
-            result.append({key:event[key] for key in ('id','title','date','kind','format','status')}|{'matches':matches})
-        return result
+    def events(self,kind=''):
+        from .member_events import MemberEvents
+        return MemberEvents(self.ctx,self.clock).list(kind)
 
     def overview(self):
         rows=self.activities(status='ongoing',limit=8)['rows']+self.activities(status='upcoming',limit=8)['rows']

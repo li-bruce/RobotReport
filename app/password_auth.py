@@ -10,6 +10,7 @@ from .security import Principal
 
 
 class PasswordAuth:
+    MIN_LENGTH = 12
     ITERATIONS = 600_000
     SESSION_HOURS = 24
 
@@ -31,10 +32,10 @@ class PasswordAuth:
                 CREATE INDEX IF NOT EXISTS password_failures_peer ON password_failures(peer_hash,created_at);
             ''')
 
-    @staticmethod
-    def _password(password):
-        if not isinstance(password, str) or not 12 <= len(password) <= 1024 or not password.strip():
-            raise ValueError('密码须为12至1024字符，不能全部为空白')
+    @classmethod
+    def _password(cls, password):
+        if not isinstance(password, str) or not cls.MIN_LENGTH <= len(password) <= 1024 or not password.strip():
+            raise ValueError(f'密码须为{cls.MIN_LENGTH}至1024字符，不能全部为空白')
         return password.encode('utf-8')
 
     @staticmethod

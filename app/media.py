@@ -13,6 +13,7 @@ from .service import Service
 from .messages import escape, safe_markdown
 
 MAX_BYTES = 10 * 1024 * 1024
+MAX_EVENT_BYTES = 100 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 
 
@@ -69,6 +70,35 @@ def validate_file(filename, content):
     return name, content, mime, kind
 
 
+def validate_event_file(filename,content):
+    """Videos are private event assets; other uploads retain existing validation."""
+    suffix=Path(filename or '').suffix.lower()
+    if suffix not in ('.mp4','.webm'):return validate_file(filename,content)
+    if not content or len(content)>MAX_EVENT_BYTES:raise ValueError('视频须在100MiB以内')
+    if suffix=='.mp4':
+        boxes=set();offset=0;count=0
+        while offset<len(content):
+            if len(content)-offset<8:raise ValueError('MP4文件结构不完整')
+            size=int.from_bytes(content[offset:offset+4],'big');kind=content[offset+4:offset+8];header=8
+            if size==1:
+                if len(content)-offset<16:raise ValueError('MP4文件结构不完整')
+                size=int.from_bytes(content[offset+8:offset+16],'big');header=16
+            if size==0:size=len(content)-offset
+            if size<header or size>len(content)-offset:raise ValueError('MP4文件结构不完整')
+            if kind==b'ftyp' and (size<header+8 or not any(brand in content[offset+header:offset+min(size,256)] for brand in (b'isom',b'iso2',b'mp41',b'mp42',b'avc1',b'M4V '))):
+                raise ValueError('请选择标准MP4视频')
+            boxes.add(kind);offset+=size;count+=1
+            if count>100000:raise ValueError('MP4文件结构过于复杂')
+        if not {b'ftyp',b'moov',b'mdat'}<=boxes:raise ValueError('MP4文件缺少视频信息')
+        mime='video/mp4'
+    else:
+        if not content.startswith(b'\x1a\x45\xdf\xa3') or b'webm' not in content[:4096] or b'\x18\x53\x80\x67' not in content:
+            raise ValueError('请选择标准WebM视频')
+        mime='video/webm'
+    name=re.sub(r'[\x00-\x1f\x7f<>:"|?*]','_',re.split(r'[/\\]',filename)[-1]).strip(' .')[:120] or 'video'+suffix
+    return name,content,mime,'video'
+
+
 class Media:
     def __init__(self, ctx, clock=now):
         self.ctx, self.clock = ctx, clock
@@ -77,8 +107,8 @@ class Media:
     def _manage(self, tournament_id=None):
         if tournament_id is not None:
             from .tournaments import Tournaments
-            Tournaments(self.ctx, self.clock).get(tournament_id)
-            if self.ctx.can('event.manage'):
+            event=Tournaments(self.ctx, self.clock).get(tournament_id)
+            if event['permissions']['manage']:
                 return
         self.service.require_admin('message.manage')
 
@@ -103,7 +133,7 @@ class Media:
         self._manage(tournament_id)
         if len(caption) > 500:
             raise ValueError('照片说明最多500字符')
-        name, content, mime, kind = validate_file(filename, content)
+        name, content, mime, kind = validate_event_file(filename, content) if tournament_id is not None else validate_file(filename, content)
         media_id = uuid.uuid4().hex
         folder = self.ctx.root / 'uploads'
         folder.mkdir(exist_ok=True)

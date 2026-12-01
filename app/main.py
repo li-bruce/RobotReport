@@ -26,7 +26,7 @@ from .commands import Commands
 from .message_parser import message_input
 from .tournaments import Tournaments
 from .messages import Outbox, tournament_text
-from .media import Media, MAX_BYTES
+from .media import Media, MAX_BYTES, MAX_EVENT_BYTES
 from .scheduler import Scheduler
 from .middleware import BoundaryMiddleware, BodyTooLarge
 from . import env_settings
@@ -726,14 +726,36 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         return Media(ctx, clock).list(event_id)
 
     async def upload(file, ctx, tournament_id=None, caption=''):
-        data = await file.read(MAX_BYTES + 1)
+        data = await file.read((MAX_EVENT_BYTES if tournament_id is not None else MAX_BYTES) + 1)
         await file.close()
         return Media(ctx, clock).save(file.filename, data, tournament_id, caption)
 
     @app.post('/api/tournaments/{event_id}/media')
-    async def upload_event(event_id: int, file: UploadFile = File(...), caption: str = Form(''), ctx=Depends(context)):
+    async def upload_event(event_id: int, file: UploadFile = File(...), caption: str = Form(''), tags: str = Form(''), visibility: str = Form('participants'), captured_at: str = Form(''), ctx=Depends(context)):
         events(ctx).get(event_id)
-        return await upload(file, ctx, event_id, caption)
+        from .event_archive import EventArchive, tags as normalize_tags
+        labels=normalize_tags(tags)
+        if visibility not in ('participants','club'):raise ValueError('请选择素材可见范围')
+        if captured_at:
+            from datetime import datetime
+            datetime.fromisoformat(captured_at)
+        row=await upload(file, ctx, event_id, caption)
+        EventArchive(ctx,clock).metadata(row['id'],{'tags':labels,'visibility':visibility,'captured_at':captured_at})
+        return Media(ctx,clock).public_record(Media(ctx,clock).get(row['id']))
+
+    @app.get('/api/tournaments/{event_id}/archive')
+    def event_archive(event_id:int,tag:str='',kind:str='',offset:int=0,limit:int=24,ctx=Depends(context)):
+        from .event_archive import EventArchive
+        archive=EventArchive(ctx,clock);archive.event(event_id,manage=True)
+        result=archive.library(event_id,tag=tag,kind=kind,offset=offset,limit=limit)
+        for row in result['rows']:
+            row['url']=f"/api/media/{row['id']}/download"
+        return result
+
+    @app.patch('/api/media/{media_id}/metadata')
+    def media_metadata(media_id:str,data:dict,ctx=Depends(context)):
+        from .event_archive import EventArchive
+        return EventArchive(ctx,clock).metadata(media_id,data)
 
     @app.post('/api/media')
     async def upload_media(file: UploadFile = File(...), ctx=Depends(context)):
@@ -745,7 +767,7 @@ def create_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
 
     def file_response(manager, row):
         return FileResponse(manager.download_path(row), media_type=row['mime'], filename=row['name'],
-                            content_disposition_type='inline' if row['kind'] == 'image' else 'attachment')
+                            content_disposition_type='inline' if row['kind'] in ('image','video') else 'attachment')
 
     @app.get('/api/media/{media_id}/download')
     def download(media_id: str, ctx=Depends(context)):

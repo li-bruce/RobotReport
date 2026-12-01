@@ -211,3 +211,15 @@ When an authenticated group command cannot enroll, eligible alternatives are sel
 Personal endpoints: `/member/overview`, `activities`, `matches`, `events`, `profile`, `avatar`. Profile POST accepts name, gender, phone, level, group_ids and show_level; reviewed fields use the existing application queue. Avatar POST accepts raw PNG/JPEG/WebP up to 4 MiB; normalized images are served only to their owner. `/member/password` verifies current_password before changing password. First setup uses initial-password; existing group-confirmed recovery remains available. Mutations verify same origin, session membership and CSRF.
 
 `/public/enrollment-qr.png` encodes the shared club `/enroll` URL, without member credentials. Only daily opening reminders include the image. Match sequences page ten games using each member's persistent view cursor. Preview never scores a game, completed history remains intact, and coverage repeats in new cycles.
+
+## Event archives and member collections
+
+- `GET /member/events?kind=daily|large`: own event records; `GET /member/events/{id}`: safe full archive with schedule, groups and results.
+- `GET /member/matches?record_kind=daily|large|casual`: classified matches and matching statistics.
+- `GET /member/events/{id}/media`, `GET /member/collection`: paginated assets; `tag`, `kind`, `offset`, `limit` filters.
+- `POST /member/media/{id}/collection`: own collection with `selected`, personal `tags` and `note`; member session and CSRF required.
+- `GET /member/media/{id}/content[?download=true]` and `/thumbnail`: authorized full content or photo preview; videos support byte ranges.
+- `POST /api/tournaments/{id}/media`: multipart event upload with `file`, `caption`, `tags`, `visibility`, `captured_at`; photos/files 10MiB, MP4/WebM videos 100MiB.
+- `GET /api/tournaments/{id}/archive` and `PATCH /api/media/{id}/metadata`: event management only; metadata writes accept `expected_version`.
+
+Default visibility is `participants`; `club` permits approved members in the same club. Collections never grant extra source access. Member passwords require 8 to 1024 characters; existing hashes remain valid.

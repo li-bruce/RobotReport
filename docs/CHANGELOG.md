@@ -255,3 +255,9 @@
 - Updated the administrator guide and illustrated workflows; mobile forms retain unsaved drafts while other robots are saved.
 
 - Daily participants can record any new result; organizers can cancel an activity with a short command. Add partial rosters, compact four-column tables, outcome-only results, and transactional dynamic match sequences with preserved completed history.
+
+### 2026-12-02 赛事档案与个人素材
+
+- 个人密码下限8位；每日、大型与零散对局分类，统计同步筛选。
+- 大型赛事完整档案支持概况、分组、本人/完整赛程、成绩与长期素材。新增MP4/WebM视频、共享标签索引和可见范围，会员可收录、备注并管理个人标签。
+- 桌面手机页面与使用说明同步。

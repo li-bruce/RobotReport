@@ -329,7 +329,7 @@ class CasualMatches:
     def _formal(self, db):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tour_matches'").fetchone():
             return []
-        rows = db.execute('''SELECT m.*,e.title,e.venue_id,e.date,e.options,e.status AS event_status,e.chat_id AS scope_id,e.creator,
+        rows = db.execute('''SELECT m.*,e.title,e.kind AS event_kind,e.venue_id,e.date,e.options,e.status AS event_status,e.chat_id AS scope_id,e.creator,
             v.name AS venue_name FROM tour_matches m JOIN tour_events e ON e.id=m.tournament_id
             JOIN venues v ON v.id=e.venue_id WHERE e.chat_id=? AND m.status='completed' AND e.status NOT IN ('cancelled','deleted') ''', (self.ctx.scope_id,))
         result = []
@@ -362,7 +362,7 @@ class CasualMatches:
             discipline = options.get('discipline', 'singles' if len(teams[0]) == 1 else 'doubles')
             # Multiple games are one match; winner comes from the tournament's
             # rules, not summed points (a best-of-three may win fewer points).
-            item = {'id': f"tournament:{row['id']}", 'source': 'tournament', 'source_id': row['id'], 'event_id': row['tournament_id'],
+            item = {'id': f"tournament:{row['id']}", 'source': 'tournament', 'source_id': row['id'], 'event_id': row['tournament_id'], 'event_kind':row['event_kind'],
                     'title': row['title'], 'match_number': row['number'], 'date': row['date'], 'venue_id': row['venue_id'],
                     'venue_name': (options.get('session_snapshot') or {}).get('venue_name') or row['venue_name'], 'session': options.get('session_snapshot'), 'discipline': discipline,
                     'doubles_category': options.get('doubles_category', 'open'), 'team_a': teams[0], 'team_b': teams[1],
@@ -376,8 +376,9 @@ class CasualMatches:
             result.append(item)
         return result
 
-    def history(self, user_id=None, date_from=None, date_to=None, venue_id=None, include_formal=True, include_void=False):
+    def history(self, user_id=None, date_from=None, date_to=None, venue_id=None, include_formal=True, include_void=False, record_kind=''):
         self._approved()
+        if record_kind not in ('','daily','large','casual'):raise ValueError('记录分类无效')
         user_id = self._subject(user_id, all_default=True)
         if date_from:
             day_value(date_from)
@@ -393,6 +394,8 @@ class CasualMatches:
                 rows.extend(self._formal(db))
         result = []
         for row in rows:
+            if record_kind and (row.get('event_kind') if row['source']=='tournament' else 'casual')!=record_kind:
+                continue
             if not include_void and row['status'] != 'completed':
                 continue
             if (date_from and row['date'] < date_from) or (date_to and row['date'] > date_to) or (venue_id is not None and row['venue_id'] != int(venue_id)):
@@ -410,9 +413,9 @@ class CasualMatches:
         result.sort(key=lambda row: (row['date'], row['updated_at'], str(row['id'])), reverse=True)
         return {'matches': result, 'count': len(result), 'user_id': user_id}
 
-    def statistics(self, user_id=None, date_from=None, date_to=None, venue_id=None, include_formal=True):
+    def statistics(self, user_id=None, date_from=None, date_to=None, venue_id=None, include_formal=True, record_kind=''):
         target = self._subject(user_id)
-        rows = self.history(target or '*', date_from, date_to, venue_id, include_formal)['matches']
+        rows = self.history(target or '*', date_from, date_to, venue_id, include_formal,record_kind=record_kind)['matches']
         def bucket():
             return {'played': 0, 'wins': 0, 'losses': 0, 'win_rate': 0.0}
         total = bucket()

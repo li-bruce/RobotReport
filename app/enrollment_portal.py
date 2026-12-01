@@ -13,6 +13,10 @@ from .bot_capabilities import require_capability
 from .time_rules import bind_clock
 
 
+class MemberPasswordAuth(PasswordAuth):
+    MIN_LENGTH = 8
+
+
 def public_enrollment_url(ctx):
     """A shared club entry point; member identity never comes from a bot hint."""
     base = Service(ctx).config().get('public_base_url', '').rstrip('/')
@@ -312,7 +316,7 @@ class EnrollmentPortal:
             if not re.fullmatch(r'[a-z][a-z0-9_.-]{2,39}',name):raise ValueError('登录名需3至40位，以字母开头')
         elif phone and len(self._phone_members(phone))==1:name=phone
         else:raise ValueError('请设置登录名，或先补齐唯一的登记手机号')
-        salt,hashed,iterations=PasswordAuth._hash(password)
+        salt,hashed,iterations=MemberPasswordAuth._hash(password)
         with connect(self.path,True) as db:
             if db.execute('SELECT 1 FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone():
                 raise PermissionError('已经设置过密码，请使用原密码登录；忘记密码请回群确认')
@@ -329,7 +333,7 @@ class EnrollmentPortal:
             previous=db.execute('SELECT * FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
         if not previous:raise ValueError('请先设置登录密码')
         if not PasswordAuth._verify(current_password,previous):raise PermissionError('当前密码不正确')
-        salt,hashed,iterations=PasswordAuth._hash(new_password)
+        salt,hashed,iterations=MemberPasswordAuth._hash(new_password)
         with connect(self.path,True) as db:
             current=db.execute('SELECT password_hash FROM member_web_accounts WHERE scope_id=? AND user_id=?',(ctx.scope_id,ctx.actor)).fetchone()
             if not current or current['password_hash']!=previous['password_hash']:raise PermissionError('密码已变更，请重新登录')
@@ -382,7 +386,7 @@ class EnrollmentPortal:
         if not name and current:name=current['login_name']
         if not re.fullmatch(r'[a-z][a-z0-9_.-]{2,39}',name) and not (current and name==current['login_name']):
             raise ValueError('登录名需3至40位，以字母开头，可包含数字、点、下划线或横线')
-        salt,hashed,iterations=PasswordAuth._hash(password)
+        salt,hashed,iterations=MemberPasswordAuth._hash(password)
         with connect(self.path,True) as db:
             row=db.execute("SELECT * FROM member_web_bindings WHERE session_hash=? AND expires_at>? AND confirmed_at<>'' AND consumed=0",
                            (session['token_hash'],stamp(self.clock()))).fetchone()
@@ -476,12 +480,46 @@ def mount_portal(app, platform, clock, root):
         return workspace(request).activities(date_from,date_to,status,offset,limit)
 
     @app.get('/member/matches')
-    def matches(request:Request,date_from:str=None,date_to:str=None,offset:int=0,limit:int=30):
-        return workspace(request).matches(date_from,date_to,offset,limit)
+    def matches(request:Request,date_from:str=None,date_to:str=None,offset:int=0,limit:int=30,record_kind:str=''):
+        return workspace(request).matches(date_from,date_to,offset,limit,record_kind)
 
     @app.get('/member/events')
-    def events(request:Request):
-        return {'events':workspace(request).events()}
+    def events(request:Request,kind:str=''):
+        return {'events':workspace(request).events(kind)}
+
+    def archive(request,write=False):
+        from .event_archive import EventArchive
+        return EventArchive(workspace(request,write=write).ctx,clock)
+
+    @app.get('/member/events/{event_id}')
+    def event_detail(event_id:int,request:Request):
+        from .member_events import MemberEvents
+        return MemberEvents(workspace(request).ctx,clock).detail(event_id)
+
+    @app.get('/member/events/{event_id}/media')
+    def member_event_media(event_id:int,request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24):
+        return archive(request).library(event_id,tag=tag,kind=kind,offset=offset,limit=limit)
+
+    @app.get('/member/collection')
+    def member_collection(request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24):
+        return archive(request).library(collected=True,tag=tag,kind=kind,offset=offset,limit=limit)
+
+    @app.post('/member/media/{media_id}/collection')
+    def collect_media(media_id:str,data:dict,request:Request):
+        return archive(request,write=True).collect(media_id,data)
+
+    @app.get('/member/media/{media_id}/content')
+    def member_media_content(media_id:str,request:Request,download:bool=False):
+        path,row=archive(request).content(media_id)
+        return FileResponse(path,media_type=row['mime'],filename=row['name'],
+                            content_disposition_type='attachment' if download or row['kind']=='file' else 'inline',
+                            headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
+    @app.get('/member/media/{media_id}/thumbnail')
+    def member_media_thumbnail(media_id:str,request:Request):
+        from fastapi.responses import Response
+        content,_=archive(request).content(media_id,thumbnail=True)
+        return Response(content,media_type='image/jpeg',headers={'Cache-Control':'no-store'})
 
     @app.get('/member/avatar')
     def avatar(request:Request):
