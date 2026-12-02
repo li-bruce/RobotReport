@@ -17,7 +17,10 @@ run("state.epoch=3;state.viewEpoch=3;state.authed=true;state.venueId=1;state.ven
 run("api=async(path,options={})=>{sent.push({path,...options});if(path==='/api/bot-capabilities')return {capabilities:catalog,notifications:notices};if(path==='/api/bots')return {bots};if(path==='/api/groups')return options.method?{id:'created-group',name:options.body.name}:{groups};if(path.includes('/connection'))return {callback_url:'http://localhost/kingsoft/callback/student/local-secret',webhook_url:'https://xz.wps.cn/api/v1/webhook/send?key=local-fixture'};if(path.includes('/channels'))return {channels:channels.filter(c=>c.bot_id==='student')};return {reply:'**会员注册** · 注册'}}");
 (async()=>{
   assert.equal(run("channelSupportsBusiness({capabilities:['daily_events']},'messages')"),false);
+  // The shared page help follows the active route, as it does in the browser.
+  run("state.route='bots'");
   await run('renderBotWorkspace(3)');let html=node('#main').innerHTML;
+  assert.equal((html.match(/href="\/guide\/admin#robots"/g)||[]).length,1,'one contextual help link');
   for(const action of ['bot-new'])assert.match(html,new RegExp('data-action="'+action+'"'));
   assert.doesNotMatch(html,/data-action="bot-callback"|已移除的群|连接详情与维护|removed-group|<script>旧群/);
   assert.match(html,/周一至周五 · 第一场 17:30–20:30/);assert.match(html,/aria-label="业务组合"/);

@@ -6,14 +6,18 @@ function feedbackControls(bot){
   return `<fieldset class="feedback-permissions"><legend>反馈通知</legend>${[...new Set(items.map(c=>c.group))].map(group=>`<section><h4>${e(group)}</h4><div class="feedback-options">${items.filter(c=>c.group===group).map(c=>`<label class="check-label"><input type="checkbox" name="notification_types" value="${attr(c.id)}"${c.required||selected.has(c.id)?' checked':''}${c.required?' disabled':''}><span>${e(c.name)}${c.required?'<small>固定开启 · 同群只发送一份</small>':''}</span></label>`).join('')}</div></section>`).join('')}</fieldset>`;
 }
 function capabilitiesToSave(bot,data){return [...new Set([...data.getAll('capabilities'),'messages',...(bot.capabilities?.includes('member_notifications')?['member_notifications']:[])])];}
-function botDrawerMarkup(bot){return `<section class="bot-drawer" hidden aria-labelledby="drawer-title-${attr(bot.id)}"><div class="bot-drawer-shell"><header class="bot-drawer-heading"><div><span>机器人管理 / 设置</span><h2 id="drawer-title-${attr(bot.id)}">${e(bot.name)}</h2></div><button type="button" class="btn quiet drawer-close" aria-label="关闭机器人设置">收起 ↑</button></header><div class="bot-drawer-layout"><nav class="bot-drawer-nav" aria-label="设置分类">${drawerSections.map(([id,label])=>`<button type="button" data-drawer-section="${id}">${label}<span aria-hidden="true">›</span></button>`).join('')}</nav><label class="bot-drawer-mobile-nav">设置分类<select data-drawer-mobile>${drawerSections.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label><div class="bot-drawer-content" data-inline-settings></div></div><footer class="bot-drawer-footer"><div class="drawer-save-state"><span data-drawer-status role="status"></span><span data-drawer-error role="alert"></span></div><div class="drawer-footer-actions"><button type="button" class="btn quiet" data-action="bot-help" data-id="${attr(bot.id)}">帮助预览</button><button type="button" class="btn danger-quiet" data-action="bot-delete" data-id="${attr(bot.id)}">删除机器人</button><button type="button" class="btn primary" data-drawer-save disabled>保存配置</button></div></footer></div></section>`;}
+function botDrawerMarkup(bot){return `<section class="bot-drawer" hidden aria-labelledby="drawer-title-${attr(bot.id)}"><div class="bot-drawer-shell"><header class="bot-drawer-heading"><h2 id="drawer-title-${attr(bot.id)}">机器人设置</h2><button type="button" class="btn quiet drawer-close" aria-label="关闭机器人设置">收起 ↑</button></header><div class="bot-drawer-layout"><nav class="bot-drawer-nav" aria-label="设置分类">${drawerSections.map(([id,label])=>`<button type="button" data-drawer-section="${id}">${label}<span aria-hidden="true">›</span></button>`).join('')}</nav><label class="bot-drawer-mobile-nav">设置分类<select data-drawer-mobile>${drawerSections.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label><div class="bot-drawer-content" data-inline-settings></div></div><footer class="bot-drawer-footer"><div class="drawer-destructive"><button type="button" class="btn danger-quiet" data-action="bot-delete" data-id="${attr(bot.id)}">删除机器人</button></div><div class="drawer-save-state"><span data-drawer-status role="status"></span><span data-drawer-error role="alert"></span></div><div class="drawer-footer-actions"><button type="button" class="btn quiet" data-action="bot-help" data-id="${attr(bot.id)}">帮助预览</button><button type="button" class="btn primary" data-drawer-save disabled>保存配置</button></div></footer></div></section>`;}
 async function openBotDrawer(card,section){
   const dialog=card.querySelector('.bot-drawer');card.dataset.drawerSection=section||card.dataset.drawerSection||'basics';
   dialog.hidden=false;card.classList.add('is-expanded');card.querySelector('.robot-card-summary').setAttribute('aria-expanded','true');
   dialog.querySelector('.drawer-close').onclick=()=>closeBotDrawer(card);
   dialog.querySelector('[data-drawer-mobile]').onchange=event=>selectDrawerSection(card,event.target.value);
   dialog.querySelectorAll('[data-drawer-section]').forEach(button=>button.onclick=()=>selectDrawerSection(card,button.dataset.drawerSection));
-  await loadInlineBot(card);if(card.isConnected)selectDrawerSection(card,card.dataset.drawerSection);
+  await loadInlineBot(card);if(card.isConnected){
+    selectDrawerSection(card,card.dataset.drawerSection);
+    // Keep the settings footer in view when opening a long inline drawer.
+    window.scrollTo({top:window.scrollY+dialog.getBoundingClientRect().top-88,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
 }
 function arrangeBotDrawer(card){
   const body=card.querySelector('[data-inline-settings]'),panels=body.querySelectorAll('.bot-inline-form>.bot-settings-grid>.bot-setting-panel');
@@ -46,7 +50,7 @@ function syncDrawerFooter(card){
   button.disabled=!submit||submit.disabled;button.textContent=submit?.disabled?'正在保存…':card.dataset.drawerSection==='broadcast'?'保存播报':card.dataset.drawerSection==='dialogue'?'保存文案':'保存配置';
   card.querySelector('[data-drawer-status]').textContent=form?.querySelector('[data-save-status]')?.textContent||'';
   card.querySelector('[data-drawer-error]').textContent=form?.querySelector('.inline-error')?.textContent||'';
-  const name=state.bots.find(b=>b.id===card.dataset.botId)?.name;if(name)card.querySelector('.bot-drawer-heading h2').textContent=name;
+  card.querySelector('.bot-drawer-heading h2').textContent='机器人设置';
 }
 
 function closeBotDrawer(card){
