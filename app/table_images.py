@@ -9,6 +9,7 @@ import re
 import secrets
 from PIL import Image, ImageDraw, ImageFont
 from .db import stamp, now, connect
+from .table_palette import table_palette
 
 FONT = Path(__file__).parent / 'assets' / 'fonts' / 'NotoSansCJKsc-Regular.otf'
 
@@ -38,11 +39,12 @@ def table_blocks(text):
             i += 1
 
 
-def render_pages(headers, rows):
-    """Yield table-only RGB PNGs, repeating column headers without dropping rows."""
+def render_pages(headers, rows, theme=None):
+    """Yield complete table PNGs using an optional owning-club theme dictionary."""
     if not 1 <= len(headers) <= 10 or len(rows) > 2000:
         raise ValueError('表格行列过多，请缩小查询范围')
     font = ImageFont.truetype(str(FONT), 24)
+    palette = table_palette(theme)
     widths = [min(340, max(100, int(max(font.getlength(str(r[i])) for r in [headers, *rows]) + 32))) for i in range(len(headers))]
     if sum(widths) > 1460:
         factor = 1460 / sum(widths)
@@ -75,19 +77,19 @@ def render_pages(headers, rows):
         height = top + heights[0] + sum(heights[x] for x in indices) + 20
         if height * width > 6_000_000:
             raise ValueError('表格单元内容过长')
-        picture = Image.new('RGB', (width, height), '#f4f7f4')
+        picture = Image.new('RGB', (width, height), palette['canvas'])
         draw = ImageDraw.Draw(picture)
         y = top
         for rno, idx in enumerate([0, *indices]):
             h = heights[idx]
-            draw.rectangle((20, y, width - 20, y + h), fill='#197661' if idx == 0 else ('#ffffff' if rno % 2 else '#e9f0eb'))
+            draw.rectangle((20, y, width - 20, y + h), fill=palette['header'] if idx == 0 else (palette['row'] if rno % 2 else palette['alternate']))
             x = 20
             for col, lines in enumerate(prepared[idx]):
                 for ln, value in enumerate(lines):
-                    draw.text((x + 12, y + 8 + ln * 34), value, font=font, fill='white' if idx == 0 else '#24372e')
-                draw.line((x, y, x, y + h), fill='#cbd8cf', width=1)
+                    draw.text((x + 12, y + 8 + ln * 34), value, font=font, fill=palette['header_text'] if idx == 0 else palette['text'])
+                draw.line((x, y, x, y + h), fill=palette['line'], width=1)
                 x += widths[col]
-            draw.line((20, y + h, width - 20, y + h), fill='#cbd8cf', width=1)
+            draw.line((20, y + h, width - 20, y + h), fill=palette['line'], width=1)
             y += h
         output = io.BytesIO()
         picture.save(output, format='PNG', optimize=True)
@@ -109,13 +111,17 @@ def publish_tables(text, ctx, db, clock=now):
         # Local simulation has no public image origin; retain full semantic table.
         return text
     ensure_schema(db)
+    # The supplied connection belongs to this bot's business workspace; do not
+    # cache a global palette, as different clubs can render concurrently.
+    saved_theme = db.execute("SELECT value FROM config WHERE key='theme'").fetchone()
+    theme = json.loads(saved_theme[0]) if saved_theme else {}
     folder = ctx.root / 'tables'
     folder.mkdir(exist_ok=True)
     lines = text.splitlines()
     generated = []
     for start, end, title, headers, rows in reversed(blocks):
         links = []
-        for page in render_pages(headers, rows):
+        for page in render_pages(headers, rows, theme):
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
             path = folder / (digest + '.png')

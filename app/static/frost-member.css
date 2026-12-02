@@ -142,7 +142,7 @@
 [data-surface="member"] dialog {padding:24px;border-radius:var(--gs-radius);background:var(--gs-solid)}
 [data-surface="member"] .dialog-heading {gap:16px;margin-bottom:20px;align-items:start}
 [data-surface="member"] .dialog-heading h2 {font-size:23px;line-height:1.3}
-[data-surface="member"] .dialog-heading .close,[data-surface="member"] #archive-close {width:40px;min-width:40px;height:40px;padding:0;font-size:24px;line-height:1}
+[data-surface="member"] .dialog-heading .close:not(.gs-icon-close),[data-surface="member"] #archive-close:not(.gs-icon-close) {width:40px;min-width:40px;height:40px;padding:0;font-size:24px;line-height:1}
 [data-surface="member"] #booking-label {background:var(--gs-soft);border-radius:var(--gs-radius-inner);padding:12px 16px;font-variant-numeric:tabular-nums;color:var(--gs-text);font-size:14px;margin:0}
 [data-surface="member"] .archive-dialog {width:min(1080px,calc(100vw - 48px));max-height:90dvh}
 [data-surface="member"] .archive-media-grid {gap:16px}

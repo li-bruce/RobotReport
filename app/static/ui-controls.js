@@ -3,9 +3,9 @@
 (() => {
   const pickers = new Map();
   let opened = null, nextId = 0, queued = false;
-  const exitIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m4-12 4 4-4 4m-5-4h12"/></svg>';
-  const chevron = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>';
-  const closeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  const exitIcon = globalThis.GatherIcons?.svg('logout') || '';
+  const chevron = globalThis.GatherIcons?.svg('chevron') || '';
+  const closeIcon = globalThis.GatherIcons?.svg('close') || '×';
   function storage(key, value) {
     try { if(value === undefined)return localStorage.getItem(key);localStorage.setItem(key,value); } catch (_) { /* Preference storage is optional. */ }
   }
@@ -125,7 +125,7 @@
   function mountSession() {
     const surface=document.documentElement.dataset.surface;
     if(surface==='member'){
-      const header=document.querySelector('main>.page-heading');if(!header)return;header.classList.add('gs-member-topbar');
+      const header=document.querySelector('body>.page-heading,main>.page-heading');if(!header)return;header.classList.add('gs-member-topbar');
       let actions=header.querySelector('.gs-header-tools');
       if(!actions){actions=document.createElement('div');actions.className='gs-header-tools';header.append(actions);}
       for(const id of ['logout','setup-logout']){
@@ -154,7 +154,7 @@
     });
   }
   function mount() {
-    mountShell();mountSession();mountChrome();
+    mountShell();mountSession();mountChrome();globalThis.GatherIcons?.mount();
     for(const [select,entry] of pickers){if(!select.isConnected){if(opened===entry)closePicker();pickers.delete(select);}else sync(entry);}
     document.querySelectorAll('select').forEach(enhanceSelect);
     document.querySelectorAll('button').forEach(button=>{if(/^刷新/.test(button.textContent.trim())&&!button.hidden)button.hidden=true;});

@@ -29,6 +29,7 @@ async function loadMember(){
   const epoch=++identityVersion;const info=await api('session');if(epoch!==identityVersion)return;member=info;
   if(member.password_required){passwordSetup();return;}
   const data=await api('overview');if(epoch!==identityVersion)return;overview=data;profile=data.profile;
+  globalThis.GatherFrost?.setAccent(data.appearance?.accent);
   q('#login-panel').hidden=true;q('#password-setup-panel').hidden=true;q('#member-panel').hidden=false;
   paintIdentity();paintSummary();paintTrend();
   q('#day').min=member.today;const last=new Date(member.today+'T12:00:00');last.setDate(last.getDate()+366);q('#day').max=[last.getFullYear(),String(last.getMonth()+1).padStart(2,'0'),String(last.getDate()).padStart(2,'0')].join('-');q('#day').value=q('#day').value||member.today;
@@ -42,7 +43,7 @@ function paintIdentity(){
 }
 function paintSummary(){
   const s=overview.summary;const rows=[['报名记录',s.registrations,'含本人和同行'],['代报同行',s.guests,'人次'],['出赛记录',s.played,`${s.wins}胜 · ${s.losses}负`],['胜率',s.played?s.win_rate+'%':'—','已完成对局']];
-  q('#member-summary').innerHTML=rows.map(([name,value,note])=>`<div class="summary-stat"><span>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
+  q('#member-summary').innerHTML=rows.map(([name,value,note],i)=>`<div class="summary-stat"><span><i data-icon="${['calendar','users','trophy','chart'][i]}"></i>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
 }
 function paintTrend(){
   // Presentation only: retain the existing rolling window and server counts.
