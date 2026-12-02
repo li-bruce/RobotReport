@@ -144,9 +144,15 @@ button.btn,.btn,button.primary,button.quiet {border-radius:12px;min-height:40px;
 .inline-error:empty {display:none}.inline-error {font-size:13px;margin:12px 0 0;color:var(--gs-danger)}
 dialog {background:linear-gradient(145deg,var(--gs-glaze),transparent),var(--gs-solid);border-radius:24px;box-shadow:var(--gs-float-shadow);border:1px solid var(--gs-line)}
 dialog::backdrop {background:rgba(13,19,26,.32);backdrop-filter:blur(8px)}
-.modal-head {padding:20px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--gs-line)}
-.modal-head h2 {font-size:20px;font-weight:600}.modal-body {padding:24px}
+.modal-header,.modal-head {padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--gs-line)}
+.modal-header h2,.modal-head h2 {font-size:20px;font-weight:600;margin:0}.modal-body {padding:24px}
+.gs-icon-close {display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;min-width:40px;min-height:40px;padding:9px;border:1px solid var(--gs-line);border-radius:12px;background:var(--gs-soft);color:var(--gs-muted);cursor:pointer;box-shadow:inset 0 1px 0 var(--gs-light)}
+.gs-icon-close svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.gs-icon-close:hover {background:var(--gs-hover);color:var(--gs-text)}
+.gs-icon-close:focus-visible {outline:2px solid var(--gs-accent);outline-offset:3px}
+.gs-select-trigger:focus-visible {outline:2px solid var(--gs-accent);outline-offset:-2px}
 .bot-drawer {margin:12px;border:1px solid var(--gs-line);border-radius:18px;overflow:hidden;box-shadow:var(--gs-float-shadow);scroll-margin-block:88px 24px}
+.bot-drawer-shell {border-radius:inherit;isolation:isolate;clip-path:inset(0 round 17px)}
 .bot-drawer-heading {padding:12px 24px;background:var(--gs-inset)}.bot-drawer-heading h2 {font-size:14px;font-weight:500;color:var(--gs-muted);margin:0}
 .bot-drawer-layout {grid-template-columns:166px minmax(0,1fr);max-height:clamp(380px,58vh,680px)}
 .bot-drawer-nav {padding:16px 12px;background:var(--gs-inset)}
@@ -155,11 +161,17 @@ dialog::backdrop {background:rgba(13,19,26,.32);backdrop-filter:blur(8px)}
 .bot-drawer-content {padding:26px;min-width:0;background:transparent;scrollbar-width:thin}
 .bot-drawer-content .bot-setting-panel>header {padding-bottom:20px}.bot-drawer-content .bot-setting-panel>header h3 {font-size:18px}
 .bot-drawer-content .bot-setting-body {display:grid;gap:20px}.bot-drawer-content .bot-setting-body>.caption {margin:0}
-.bot-drawer-content .robot-rule,.bot-drawer-content .time-rule {padding:16px;background:var(--gs-inset);border:1px solid var(--gs-line);border-radius:12px}
-.robot-rule-head,.gs-rule-actions {display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-bottom:12px}
+.bot-drawer-content .robot-rule,.bot-drawer-content .time-rule {background:var(--gs-inset);border:1px solid var(--gs-line);border-radius:12px}
+.bot-drawer-content .robot-rule {padding:16px}.bot-drawer-content .time-rule {padding:0}
+.robot-rule-head {display:flex;align-items:center;gap:12px;margin-bottom:16px}
 .robot-rule-head>strong {margin-right:auto;font-size:13px;font-weight:600}
-.robot-rule-head>[data-rule-remove] {color:var(--gs-danger)}
-.gs-rule-actions>.btn {min-height:36px}
+.gs-rule-toolbar {display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px}
+.gs-rule-toolbar>strong {font-size:13px;font-weight:500;color:var(--gs-muted)}
+.time-rule-list {margin:0;gap:14px}.time-rule-body {padding:18px 16px 16px}
+.time-rule-footer,.gs-rule-footer {display:flex;align-items:center;justify-content:flex-end;gap:12px;border-top:1px solid var(--gs-line);margin-top:18px;padding-top:12px}
+.time-rule-footer>.check-label {margin:0 auto 0 0;padding:0;border:0;background:transparent}
+.bot-drawer-content .time-rule-footer>.check-label:has(input:checked) {background:transparent;border:0}
+.time-rule-footer>.btn,.gs-rule-footer>.btn {min-height:36px}
 .bot-drawer-content fieldset {margin:0;border-color:var(--gs-line)}
 .bot-drawer-footer {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;min-height:76px;padding:16px 24px;background:var(--gs-inset);border-top:1px solid var(--gs-line)}
 .drawer-destructive {grid-column:1}.drawer-save-state {grid-column:2;min-width:0;font-size:12px}
@@ -171,6 +183,57 @@ dialog::backdrop {background:rgba(13,19,26,.32);backdrop-filter:blur(8px)}
 .robot-overview>span:last-child {margin-left:0}
 .robot-feedback-feature {background:var(--gs-inset);border-radius:12px;border:1px solid var(--gs-line)}
 .feedback-subpermissions {background:var(--gs-soft);border-top:1px solid var(--gs-line)}
+/* One disclosure affordance; native details, keyboard and checked fields are retained. */
+details.gs-disclosure>summary.gs-disclosure-trigger {display:flex;align-items:center;gap:12px;list-style:none;min-height:44px;cursor:pointer;position:relative}
+details.gs-disclosure>summary.gs-disclosure-trigger::-webkit-details-marker {display:none}
+details.gs-disclosure>summary.gs-disclosure-trigger::after,.robot-disclosure-label::after,.drawer-close::after {content:"";display:block;flex:none;width:7px;height:7px;border:solid var(--gs-muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform 180ms ease;margin:-4px 3px 0 auto}
+details.gs-disclosure[open]>summary.gs-disclosure-trigger::after,.robot-card.is-expanded .robot-disclosure-label::after,.drawer-close::after {transform:rotate(225deg);margin-top:4px}
+.gs-disclosure-trigger>.activity-chevron,.gs-disclosure-trigger .feedback-summary>span {display:none}
+.time-rule>summary.gs-disclosure-trigger>span:first-child {flex:1;min-width:0}.time-rule>summary.gs-disclosure-trigger>.badge {margin-left:auto;flex:none}
+.time-rule>summary.gs-disclosure-trigger::after {margin-left:4px}
+.robot-disclosure-label,.drawer-close {display:inline-flex;align-items:center;gap:9px}
+.bot-drawer-content .bot-dialogue>summary.gs-disclosure-trigger {display:none}
+/* Keep the real file input: browser picker, accept/multiple and change events stay intact. */
+input[type=file]:not(#avatar-file) {padding:6px;min-height:52px;max-width:100%;min-width:0;border:1px solid var(--gs-line);border-radius:12px;background:var(--gs-field);color:var(--gs-muted);font-size:13px;line-height:1.5;box-shadow:inset 0 1px 0 var(--gs-light)}
+input[type=file]::file-selector-button {font:inherit;font-size:13px;font-weight:500;line-height:1.5;border:1px solid var(--gs-line);border-radius:8px;padding:8px 14px;margin:0 12px 0 0;background:var(--gs-soft);color:var(--gs-text);cursor:pointer}
+input[type=file]:hover::file-selector-button {background:var(--gs-hover)}
+/* An anchored action column stays readable when the member data scrolls horizontally. */
+.member-list-table .member-actions-heading,.member-list-table .actions-cell {position:sticky;right:0;z-index:1;background:var(--gs-solid);border-left:1px solid var(--gs-line);min-width:188px;width:188px;max-width:none;padding:12px 16px;text-align:left;box-shadow:-8px 0 16px -16px var(--gs-text)}
+.member-list-table .gs-table-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:100%;min-width:156px}
+.member-list-table .gs-table-actions>.btn {margin:0;min-width:0;white-space:nowrap;min-height:36px;padding:7px 9px;line-height:1.5;text-align:center}
+.member-list-table .gs-table-actions>.btn:focus-visible {outline-offset:1px}
+/* Secondary navigation uses the same selectable surface as other workspaces. */
+.tabs {display:flex;gap:6px;padding:12px 18px;border-bottom:1px solid var(--gs-line);background:var(--gs-inset);scroll-padding-inline:18px;scrollbar-width:thin;align-items:center}
+.tabs .tab {flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin:0;padding:9px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--gs-muted);line-height:1.5;font-size:13px;font-weight:400}
+.tabs .tab:hover {background:var(--gs-soft);color:var(--gs-text)}
+.tabs .tab.active {border-color:var(--gs-line);background:var(--gs-field);color:var(--gs-text);box-shadow:inset 0 1px 0 var(--gs-light),0 2px 4px rgba(0,0,0,.025);font-weight:550}
+.tabs .tab:focus-visible {outline:2px solid var(--gs-accent);outline-offset:1px}
+/* Date -> enrollment -> capacity matrix -> session counts; special-day labels stay visible. */
+.visual-calendar {gap:8px}
+.visual-calendar .calendar-weekday,.visual-calendar .calendar-weekday.weekend {background:transparent;padding:10px 0;font-size:12px}
+.visual-calendar .calendar-day {min-height:166px;padding:12px;gap:9px;border:1px solid var(--gs-line);border-radius:14px;background:linear-gradient(145deg,var(--gs-glaze),transparent 80%),var(--gs-soft);box-shadow:inset 0 1px 0 var(--gs-light);text-align:left;transition:background 160ms ease,border-color 160ms ease}
+.visual-calendar .calendar-day.weekend,.visual-calendar .calendar-day.holiday {background:linear-gradient(145deg,color-mix(in srgb,var(--gs-warning) 6%,var(--gs-glaze)),transparent),var(--gs-soft)}
+.visual-calendar .calendar-day.today {border-color:var(--gs-line)}
+.visual-calendar .calendar-day.event-day {border-top-width:1px;padding-top:12px}
+.visual-calendar .calendar-day.selected {background:linear-gradient(145deg,var(--gs-glaze),transparent),var(--gs-hover);border-color:var(--gs-accent);box-shadow:inset 0 0 0 1px var(--gs-accent)}
+.visual-calendar .calendar-day:hover {background:var(--gs-hover);border-color:color-mix(in srgb,var(--gs-accent) 50%,var(--gs-line))}
+.visual-calendar .calendar-day:focus-visible {outline:2px solid var(--gs-accent);outline-offset:2px}
+.visual-calendar .calendar-day.outside {background:transparent;border-color:transparent;box-shadow:none;min-height:0}
+.visual-calendar .calendar-date-line {gap:6px;flex-wrap:nowrap;min-height:26px}
+.visual-calendar .day-number {font:500 15px/26px var(--gs-font);width:26px;height:26px;display:inline-grid;place-items:center;border-radius:9px;margin-left:-4px}
+.visual-calendar .calendar-day.today .day-number {background:var(--gs-accent);color:var(--gs-on-accent);font-weight:600;width:26px;height:26px}
+.visual-calendar .calendar-day-flag {padding:0;background:transparent;font-size:10px;font-weight:400}
+.visual-calendar .calendar-event-mark {margin-left:auto;font-size:9px}
+.visual-calendar .calendar-enrollment {margin-top:2px;gap:4px;min-height:28px}
+.visual-calendar .calendar-enrollment strong {font-size:26px;line-height:1;font-weight:550;letter-spacing:-.04em}
+.visual-calendar .calendar-enrollment>span {font-size:11px}
+.visual-calendar .calendar-day.is-empty .calendar-enrollment strong {color:var(--gs-muted);font-weight:400}
+.visual-calendar .gs-dots {grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;width:100%;margin:0;padding:0}
+.visual-calendar .gs-dot {width:100%;height:auto;aspect-ratio:1;max-width:8px;border-radius:2px}
+.visual-calendar .calendar-counts {gap:10px;margin-top:auto;padding-top:8px;border-top:1px solid var(--gs-line);font-size:12px;font-weight:500;line-height:1.4;flex-wrap:wrap}
+.visual-calendar .calendar-counts small {font-size:10px;font-weight:400;margin-left:3px}
+.visual-calendar .calendar-holiday-label,.visual-calendar .calendar-waiting,.visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {font-size:10px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}
+.visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {padding:4px 5px;border-radius:5px;background:var(--gs-soft)}
 /* Graph objects read as nodes, not oversized badges. The same handles support touch. */
 .relation-viewport {background:radial-gradient(var(--gs-line) .8px,transparent .8px) 0 0/18px 18px,var(--gs-inset)}
 .relation-node {width:232px;height:98px;min-height:98px;padding:14px 16px;border:1px solid var(--gs-line);border-left:1px solid var(--gs-line);border-radius:16px;background:linear-gradient(140deg,var(--gs-glaze),transparent),var(--gs-solid);box-shadow:var(--gs-shadow);gap:8px;touch-action:none;cursor:grab;user-select:none}
@@ -200,7 +263,31 @@ dialog::backdrop {background:rgba(13,19,26,.32);backdrop-filter:blur(8px)}
   .topbar {height:64px}.sidebar-footer {padding-bottom:max(8px,env(safe-area-inset-bottom))}
 }
 @media(max-width:700px) {
-  .panel-head,.panel-body,.modal-head,.modal-body {padding:18px}.panel>.toolbar {padding:16px}
+  .panel-head,.panel-body,.modal-header,.modal-head,.modal-body {padding:18px}.panel>.toolbar {padding:16px}
+  .gs-icon-close {width:44px;height:44px;min-width:44px;min-height:44px}
+  .gs-rule-toolbar>.btn,.time-rule-footer>.btn,.gs-rule-footer>.btn {min-height:44px}
+  .member-list-table .member-actions-heading,.member-list-table .actions-cell {min-width:108px;width:108px;padding:10px}
+  .member-list-table .gs-table-actions {grid-template-columns:minmax(0,1fr);min-width:86px;gap:6px}
+  .member-list-table .gs-table-actions>.btn {min-height:44px;font-size:12px;padding:8px 7px}
+  input[type=file]:not(#avatar-file) {font-size:13px}
+  input[type=file]::file-selector-button {min-height:40px}
+  .tabs {padding:10px 12px;gap:5px;scroll-padding-inline:12px}.tabs .tab {min-height:44px;font-size:12px;padding:10px 11px}
+  .visual-calendar {gap:4px}
+  .visual-calendar .calendar-weekday,.visual-calendar .calendar-weekday.weekend {font-size:11px;padding:8px 0}
+  .visual-calendar .calendar-day {padding:8px 5px;min-height:146px;gap:6px;border-radius:10px}
+  .visual-calendar .calendar-day.event-day {padding-top:8px}
+  .visual-calendar .calendar-date-line {gap:2px;min-height:22px}
+  .visual-calendar .day-number,.visual-calendar .calendar-day.today .day-number {width:22px;height:22px;line-height:22px;font-size:13px;border-radius:7px;margin-left:-2px}
+  .visual-calendar .calendar-day-flag {font-size:9px}
+  .visual-calendar .calendar-event-mark {font-size:7px;margin-left:0}
+  .visual-calendar .calendar-enrollment {gap:2px;min-height:24px;margin:2px 0 0}
+  .visual-calendar .calendar-enrollment strong {font-size:20px}.visual-calendar .calendar-enrollment>span {font-size:10px}
+  .visual-calendar .gs-dots {grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+  .visual-calendar .gs-dot {max-width:5px;border-radius:1.5px}
+  .visual-calendar .calendar-counts {gap:3px 6px;font-size:10px;padding-top:6px}
+  .visual-calendar .calendar-counts small {font-size:9px;margin-left:1px}
+  .visual-calendar .calendar-holiday-label,.visual-calendar .calendar-waiting,.visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {font-size:9px}
+  .visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {padding:3px 2px}
   .gs-dashboard-context {padding:16px;gap:16px}.gs-context-venue {width:100%;grid-template-columns:auto minmax(0,1fr)}
   .gs-pending {width:100%;flex-wrap:wrap;gap:8px}.gs-pending>.gs-section-label {width:100%}.gs-pending>button {padding:10px;gap:10px}.gs-pending>button>.icon {display:none}
   .activity-nav-groups {display:grid;gap:14px}.activity-nav-group {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.activity-nav-group>span {grid-column:1/-1;padding:0 0 3px}.activity-nav-group>a {padding:8px 5px;font-size:11px;min-height:40px}
@@ -219,5 +306,5 @@ dialog::backdrop {background:rgba(13,19,26,.32);backdrop-filter:blur(8px)}
   .group-relations-layout {grid-template-columns:minmax(0,1fr)}.relation-viewport {height:450px}
   .form-footer {flex-wrap:wrap;margin-top:18px}.form-footer .btn {min-height:44px}
 }
-@media(prefers-reduced-motion:reduce) {.shell,.sidebar{transition:none}}
+@media(prefers-reduced-motion:reduce) {.shell,.sidebar,.visual-calendar .calendar-day,details.gs-disclosure>summary.gs-disclosure-trigger::after,.robot-disclosure-label::after,.drawer-close::after{transition:none}}
 @media(prefers-reduced-transparency:reduce) {.panel,.metric,.member-card,.card,.sidebar,.topbar,.bot-drawer-shell,dialog,.gs-dashboard-context {background:var(--gs-solid);backdrop-filter:none}}

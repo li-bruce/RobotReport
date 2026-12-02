@@ -109,7 +109,7 @@ function removeBot(id){
 }
 
 function botPolicyFields(policy){
-  return `<div class="robot-user-body"><label class="check-label"><input type="checkbox" name="policy_enabled"${policy?.enabled?' checked':''}>启用用户条件</label><p class="caption">注册、本人资料与帮助不受这些条件限制。</p>${selectfield('条件组合','policy_match',[['all','全部满足'],['any','任一满足']],policy?.match||'all')}<div data-bot-policy-rules class="stack"></div><button type="button" class="btn small" data-rule-add>添加条件</button></div>`;
+  return `<div class="robot-user-body"><label class="check-label"><input type="checkbox" name="policy_enabled"${policy?.enabled?' checked':''}>启用用户条件</label><p class="caption">注册、本人资料与帮助不受这些条件限制。</p>${selectfield('条件组合','policy_match',[['all','全部满足'],['any','任一满足']],policy?.match||'all')}<div class="gs-rule-toolbar"><strong>条件</strong><button type="button" class="btn small" data-rule-add>添加条件</button></div><div data-bot-policy-rules class="stack"></div></div>`;
 }
 function bindBotPolicy(form,policy,attributes){
   let rules=JSON.parse(JSON.stringify(policy?.rules||[]));const fields=attributes.fields,root=$('[data-bot-policy-rules]',form);
@@ -132,7 +132,7 @@ function bindBotPolicy(form,policy,attributes){
         else if(f.type==='bool')input=choose('取值','data-rule-value',[['true','是'],['false','否']],value===false?'false':'true');
         else input=`<label>取值<input class="control" data-rule-value type="${f.type==='number'?'number':f.type==='date'?'date':f.private?'password':'text'}" value="${attr(Array.isArray(value)?value.join('，'):value??'')}" ${f.type==='number'?`min="${f.min}" max="${f.max}" step="1"`:''} autocomplete="off" maxlength="500" placeholder="${['in','not_in'].includes(op)?'多个值用逗号分隔':''}"></label>`;
       }
-      return `<section class="robot-rule" data-rule-index="${i}"><div class="robot-rule-head"><strong>条件 ${i+1}</strong><button type="button" class="btn small quiet" data-rule-remove="${i}" aria-label="删除条件 ${i+1}">删除</button></div><div class="robot-rule-controls">${choose('用户属性','data-rule-field',fields.map(f=>[f.id,f.name]),f.id)}${choose('匹配方式','data-rule-op',f.operators.map(o=>[o,attributes.operators[o]]),op)}${input}</div></section>`;
+      return `<section class="robot-rule" data-rule-index="${i}"><div class="robot-rule-head"><strong>条件 ${i+1}</strong></div><div class="robot-rule-controls">${choose('用户属性','data-rule-field',fields.map(f=>[f.id,f.name]),f.id)}${choose('匹配方式','data-rule-op',f.operators.map(o=>[o,attributes.operators[o]]),op)}${input}</div><div class="gs-rule-footer"><button type="button" class="btn small danger-quiet" data-rule-remove="${i}" aria-label="删除条件 ${i+1}">删除条件</button></div></section>`;
     }).join('');
     $$('[data-rule-field]',root).forEach((node,i)=>node.onchange=()=>{const next=node.value;rules=collect();rules[i]={field:next,op:fields.find(f=>f.id===next).operators[0],value:null};paint();});
     $$('[data-rule-op]',root).forEach(node=>node.onchange=()=>{rules=collect();paint();});

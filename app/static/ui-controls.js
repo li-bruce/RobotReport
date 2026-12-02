@@ -5,6 +5,7 @@
   let opened = null, nextId = 0, queued = false;
   const exitIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m4-12 4 4-4 4m-5-4h12"/></svg>';
   const chevron = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>';
+  const closeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
   function storage(key, value) {
     try { if(value === undefined)return localStorage.getItem(key);localStorage.setItem(key,value); } catch (_) { /* Preference storage is optional. */ }
   }
@@ -139,8 +140,21 @@
       if(!button.dataset.gsExit){button.dataset.gsExit='true';button.innerHTML=exitIcon+'<span>退出</span>';button.setAttribute('aria-label','退出登录');button.title='退出登录';}
     });
   }
+  function mountChrome() {
+    // Keep native details behavior and existing close handlers; share only their presentation.
+    document.querySelectorAll('details:not(.group-menu)>summary').forEach(summary=>{
+      summary.parentElement.classList.add('gs-disclosure');summary.classList.add('gs-disclosure-trigger');
+    });
+    document.querySelectorAll('.modal-close,dialog button[aria-label^="关闭"],dialog .dialog-heading>.close').forEach(button=>{
+      if(button.classList.contains('drawer-close'))return;
+      button.classList.add('gs-icon-close');
+      if(!button.dataset.gsClose){button.dataset.gsClose='true';button.innerHTML=closeIcon;}
+      if(!button.getAttribute('aria-label'))button.setAttribute('aria-label','关闭窗口');
+      button.title=button.getAttribute('aria-label');
+    });
+  }
   function mount() {
-    mountShell();mountSession();
+    mountShell();mountSession();mountChrome();
     for(const [select,entry] of pickers){if(!select.isConnected){if(opened===entry)closePicker();pickers.delete(select);}else sync(entry);}
     document.querySelectorAll('select').forEach(enhanceSelect);
     document.querySelectorAll('button').forEach(button=>{if(/^刷新/.test(button.textContent.trim())&&!button.hidden)button.hidden=true;});
