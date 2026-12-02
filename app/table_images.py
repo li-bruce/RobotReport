@@ -39,13 +39,19 @@ def table_blocks(text):
             i += 1
 
 
-def render_pages(headers, rows, theme=None):
+def render_pages(headers, rows, theme=None, avatars=None):
     """Yield complete table PNGs using an optional owning-club theme dictionary."""
     if not 1 <= len(headers) <= 10 or len(rows) > 2000:
         raise ValueError('表格行列过多，请缩小查询范围')
     font = ImageFont.truetype(str(FONT), 24)
     palette = table_palette(theme)
-    widths = [min(340, max(100, int(max(font.getlength(str(r[i])) for r in [headers, *rows]) + 32))) for i in range(len(headers))]
+    def avatar_runs(value, column):
+        return avatars.runs(headers[column], value) if avatars else [(str(value), None)]
+
+    def measured(value, column):
+        return font.getlength(str(value)) + sum(38 for _, picture in avatar_runs(value,column) if picture is not None)
+
+    widths = [min(340, max(100, int(max(measured(r[i], i) for r in [headers, *rows]) + 32))) for i in range(len(headers))]
     if sum(widths) > 1460:
         factor = 1460 / sum(widths)
         widths = [max(72, int(w * factor)) for w in widths]
@@ -61,7 +67,21 @@ def render_pages(headers, rows, theme=None):
                 current += char
         return result + [current]
 
-    prepared = [[wrap(v, widths[i] - 24) for i, v in enumerate(row)] for row in [headers, *rows]]
+    def rich_lines(value, column, header=False):
+        runs = [(str(value),None)] if header else avatar_runs(value,column)
+        if not any(picture is not None for _,picture in runs):
+            return [[(line,None)] for line in wrap(value,widths[column]-24)]
+        lines, current, used = [], [], 0
+        for text, picture in runs:
+            atoms = ([(None,picture)] if picture is not None else []) + [(char,None) for char in text]
+            for char, portrait in atoms:
+                size = 38 if portrait is not None else font.getlength(char)
+                if char == '\n' or (current and used + size > widths[column]-24):
+                    lines.append(current);current=[];used=0
+                if char != '\n':current.append((char,portrait));used+=size
+        return lines + [current]
+
+    prepared = [[rich_lines(v, i, rno==0) for i, v in enumerate(row)] for rno,row in enumerate([headers, *rows])]
     heights = [max(len(v) for v in row) * 34 + 24 for row in prepared]
     page_rows, used = [], 0
     pages = []
@@ -85,8 +105,14 @@ def render_pages(headers, rows, theme=None):
             draw.rectangle((20, y, width - 20, y + h), fill=palette['header'] if idx == 0 else (palette['row'] if rno % 2 else palette['alternate']))
             x = 20
             for col, lines in enumerate(prepared[idx]):
-                for ln, value in enumerate(lines):
-                    draw.text((x + 12, y + 8 + ln * 34), value, font=font, fill=palette['header_text'] if idx == 0 else palette['text'])
+                for ln, atoms in enumerate(lines):
+                    cursor = x + 12
+                    for value, portrait in atoms:
+                        if portrait is not None:
+                            picture.paste(portrait,(int(cursor),y+11+ln*34),portrait);cursor+=38
+                        else:
+                            draw.text((cursor, y + 8 + ln * 34), value, font=font, fill=palette['header_text'] if idx == 0 else palette['text'])
+                            cursor+=font.getlength(value)
                 draw.line((x, y, x, y + h), fill=palette['line'], width=1)
                 x += widths[col]
             draw.line((20, y + h, width - 20, y + h), fill=palette['line'], width=1)
@@ -115,13 +141,15 @@ def publish_tables(text, ctx, db, clock=now):
     # cache a global palette, as different clubs can render concurrently.
     saved_theme = db.execute("SELECT value FROM config WHERE key='theme'").fetchone()
     theme = json.loads(saved_theme[0]) if saved_theme else {}
+    from .table_avatars import TableAvatars
+    avatars = TableAvatars(ctx, db)
     folder = ctx.root / 'tables'
     folder.mkdir(exist_ok=True)
     lines = text.splitlines()
     generated = []
     for start, end, title, headers, rows in reversed(blocks):
         links = []
-        for page in render_pages(headers, rows, theme):
+        for page in render_pages(headers, rows, theme, avatars):
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
             path = folder / (digest + '.png')

@@ -178,6 +178,8 @@ class Platform:
             bot_columns = {r['name'] for r in db.execute('PRAGMA table_info(bots)')}
             if 'simple_login_enabled' not in bot_columns:
                 db.execute('ALTER TABLE bots ADD COLUMN simple_login_enabled INTEGER NOT NULL DEFAULT 0')
+            if 'show_member_avatars' not in bot_columns:
+                db.execute('ALTER TABLE bots ADD COLUMN show_member_avatars INTEGER NOT NULL DEFAULT 0')
             if 'allow_external_substitute' not in bot_columns:
                 db.execute('ALTER TABLE bots ADD COLUMN allow_external_substitute INTEGER NOT NULL DEFAULT 0')
             if 'external_auto_promote' not in bot_columns:
@@ -399,7 +401,8 @@ class Platform:
             'capabilities': list(normalize_capabilities(json.loads(bot['capabilities']))),
             'capability_rules': json.loads(bot['capability_rules']),
             'notification_types': json.loads(bot['notification_types']),
-            'simple_login_enabled': bool(bot['simple_login_enabled'])}
+            'simple_login_enabled': bool(bot['simple_login_enabled']),
+            'show_member_avatars': bool(bot['show_member_avatars'])}
 
     def list(self, principal):
         with connect(self.path) as db:
@@ -603,6 +606,9 @@ class Platform:
     def create(self, principal, data):
         self.require_platform(principal)
         simple_login = data.get('simple_login_enabled', False)
+        show_avatars = data.get('show_member_avatars', False)
+        if type(show_avatars) is not bool:
+            raise ValueError('名单头像开关必须为布尔值')
         if type(simple_login) is not bool:
             raise ValueError('简化登录开关必须为布尔值')
         if data.get('admin_user_ids'):
@@ -637,6 +643,7 @@ class Platform:
             db.execute('INSERT INTO bots(id,name,active,chat_id,webhook_url,robot_key,callback_hash,legacy,created_at,capabilities) VALUES(?,?,1,?,?,?,?,?,?,?)', (bot_id,name,chat,record['webhook_url'] if record else '',record['robot_key'] if record else '',digest(callback),int(bool(data.get('legacy',False))),stamp(),dumps(capabilities)))
             db.execute('UPDATE bots SET notification_types=? WHERE id=?',(dumps(notices),bot_id))
             db.execute('UPDATE bots SET simple_login_enabled=? WHERE id=?',(int(simple_login),bot_id))
+            db.execute('UPDATE bots SET show_member_avatars=? WHERE id=?',(int(show_avatars),bot_id))
             db.execute('UPDATE bots SET user_policy=? WHERE id=?',(dumps(user_policy),bot_id))
             db.execute('UPDATE bots SET allow_external_substitute=?,external_slot_keys=?,external_auto_promote=?,external_promote_minutes=? WHERE id=?', (int(external_enabled),dumps(external_keys),int(external_promote),external_minutes,bot_id))
             db.execute('UPDATE bots SET capability_rules=? WHERE id=?',(dumps(capability_rules),bot_id))
@@ -670,7 +677,10 @@ class Platform:
         capability_rules=normalize_capability_rules(rules,selected)
         from .bot_access import normalize
         user_policy = normalize(data['user_policy'],self.workspace_context()) if 'user_policy' in data else None
-        allowed = {'name','active','callback_token','legacy','chat_id','webhook_url','robot_key','admin_user_ids','venue_ids','slot_keys','capabilities','user_policy','capability_rules','allow_external_substitute','external_slot_keys','external_auto_promote','external_promote_minutes','notification_types','simple_login_enabled'}
+        allowed = {'name','active','callback_token','legacy','chat_id','webhook_url','robot_key','admin_user_ids','venue_ids','slot_keys','capabilities','user_policy','capability_rules','allow_external_substitute','external_slot_keys','external_auto_promote','external_promote_minutes','notification_types','simple_login_enabled','show_member_avatars'}
+        show_avatars = data.get('show_member_avatars', bool(old['show_member_avatars']))
+        if type(show_avatars) is not bool:
+            raise ValueError('名单头像开关必须为布尔值')
         simple_login = data.get('simple_login_enabled', bool(old['simple_login_enabled']))
         if type(simple_login) is not bool:
             raise ValueError('简化登录开关必须为布尔值')
@@ -702,6 +712,7 @@ class Platform:
         with env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path,True) as db:
             self._live_record(db,bot_id)
             db.execute('UPDATE bots SET simple_login_enabled=? WHERE id=?',(int(simple_login),bot_id))
+            db.execute('UPDATE bots SET show_member_avatars=? WHERE id=?',(int(show_avatars),bot_id))
             db.execute('UPDATE bots SET notification_types=? WHERE id=?',(dumps(notices),bot_id))
             db.execute('UPDATE bots SET name=?,active=?,callback_hash=?,legacy=? WHERE id=?',tuple(old[k] for k in ('name','active','callback_hash','legacy','id')))
             db.execute('UPDATE bots SET allow_external_substitute=?,external_slot_keys=?,external_auto_promote=?,external_promote_minutes=? WHERE id=?', (int(external_enabled),dumps(external_keys),int(external_promote),external_minutes,bot_id))

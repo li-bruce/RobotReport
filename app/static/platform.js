@@ -14,7 +14,7 @@
   const end=label=>`<div class="error" role="alert"></div><div class="actions"><button type="button" data-close>取消</button><button class="primary" type="submit">${label}</button></div>`;
   function modal(title,content,handler){$('#dialog-body').innerHTML=`<header class="dialog-heading"><h2>${esc(title)}</h2><button type="button" class="gs-icon-close" aria-label="关闭窗口" data-close><span data-icon="close"></span></button></header><form class="stack">${content}</form>`;dialog.showModal();dialog.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>dialog.close());bind(dialog.querySelector('form'),handler);}
   function login(message=''){
-    $('#logout').hidden=true;main.innerHTML=`<section class="platform-login"><h1>平台管理员</h1><p>管理俱乐部与共用赛事规则</p><form class="stack">${input('平台管理员密码','password','','password','required autocomplete="current-password"')}<div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">登录</button></form></section>`;
+    $('#logout').hidden=true;$('#platform-password').hidden=true;main.innerHTML=`<section class="platform-login"><h1>平台管理员</h1><p>管理俱乐部与共用赛事规则</p><form class="stack">${input('平台管理员密码','password','','password','required autocomplete="current-password"')}<div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">登录</button></form></section>`;
     bind(main.querySelector('form'),async data=>{const r=await call('auth/login',{password:data.get('password')});csrf=r.csrf_token;setup=r.password_setup;await render();});
   }
   function passwordForm(required=false){
@@ -23,10 +23,10 @@
     if(required){main.innerHTML=`<section class="platform-login"><h1>设置平台密码</h1><form class="stack">${content}</form></section>`;main.querySelector('[data-close]').hidden=true;bind(main.querySelector('form'),handler);}else modal('修改平台密码',content,handler);
   }
   async function render(){
-    $('#logout').hidden=false;if(setup)return passwordForm(true);
+    $('#logout').hidden=false;$('#platform-password').hidden=setup;if(setup)return passwordForm(true);
     const data=await call('api/clubs');clubs=data.clubs;sports=data.sports;
-    main.innerHTML=`<div class="heading"><h1>平台管理</h1><button class="quiet" data-password><span data-icon="key"></span>修改密码</button></div><div class="gs-platform-workspace"><nav class="platform-nav" aria-label="平台功能"><button data-tab="clubs"${tab==='clubs'?' aria-current="page"':''}><span data-icon="building"></span><span>俱乐部</span></button><button data-tab="rules"${tab==='rules'?' aria-current="page"':''}><span data-icon="trophy"></span><span>赛事规则</span></button><button data-tab="storage"${tab==='storage'?' aria-current="page"':''}><span data-icon="storage"></span><span>数据与迁移</span></button><button data-tab="audit"${tab==='audit'?' aria-current="page"':''}><span data-icon="history"></span><span>操作记录</span></button></nav><div id="platform-content"></div></div>`;
-    main.querySelector('[data-password]').onclick=()=>passwordForm();main.querySelectorAll('[data-tab]').forEach(button=>button.onclick=async()=>{tab=button.dataset.tab;await safe(render);});
+    main.innerHTML=`<div class="gs-platform-workspace"><nav class="platform-nav" aria-label="平台功能"><button data-tab="clubs"${tab==='clubs'?' aria-current="page"':''}><span data-icon="building"></span><span>俱乐部</span></button><button data-tab="rules"${tab==='rules'?' aria-current="page"':''}><span data-icon="trophy"></span><span>赛事规则</span></button><button data-tab="storage"${tab==='storage'?' aria-current="page"':''}><span data-icon="storage"></span><span>数据与迁移</span></button><button data-tab="audit"${tab==='audit'?' aria-current="page"':''}><span data-icon="history"></span><span>操作记录</span></button></nav><div id="platform-content"></div></div>`;
+    $('#platform-password').onclick=()=>passwordForm();main.querySelectorAll('[data-tab]').forEach(button=>button.onclick=async()=>{tab=button.dataset.tab;await safe(render);});
     if(tab==='clubs')renderClubs();else if(tab==='rules')await renderRules();else if(tab==='storage')await GatherStorage.render($('#platform-content'),call,esc,notify);else await renderAudit();
   }
   function renderClubs(){

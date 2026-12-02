@@ -27,12 +27,13 @@ function settingsPanel(title,description,body,extra=''){
   return `<section class="bot-setting-panel ${extra}"><header><h3>${e(title)}</h3>${description?`<p>${e(description)}</p>`:''}</header><div class="bot-setting-body">${body}</div></section>`;
 }
 function uniqueBotFields(html,id){return html.replace(/\b(id|for)="f-([^"]+)"/g,(_,key,name)=>`${key}="f-${attr(id)}-${name}"`);}
+function botAvatarControls(bot){return `<label class="check-label"><input type="checkbox" name="show_member_avatars"${bot.show_member_avatars?' checked':''}>名单中显示个人头像</label><p class="caption">用于报名、分组、对战与统计表；未上传头像或姓名无法唯一识别时保留文字。</p>`;}
 function manualEnrollmentControls(bot){return `<label class="check-label"><input type="checkbox" name="simple_login_enabled"${bot.simple_login_enabled?' checked':''}>开启简化登录</label><p class="caption">允许本机器人服务的会员用姓名和手机号登录会员主页，密码选填；如无其他已开启入口，首次需设置密码。</p><p class="caption">仅对已开启的报名业务生效。</p>`;}
 function inlineBotForm(bot,slots){
   const enabled=new Set(botCapabilities(bot));
   const basics=field('机器人名称','name',bot.name,'text','required maxlength="80"')+`<label class="check-label"><input type="checkbox" name="active"${isActive(bot.active)?' checked':''}>启用机器人</label><fieldset class="robot-capability-field"><legend>业务功能</legend><div class="robot-capabilities">${botCapabilityCatalog().map(c=>`<label class="robot-capability"><input type="checkbox" name="capabilities" value="${attr(c.id)}"${enabled.has(c.id)?' checked':''}><span><strong>${e(c.name)}</strong></span></label>`).join('')}${feedbackFeature(bot)}</div></fieldset>`;
   const policy=botPolicyFields(bot.user_policy);
-  return uniqueBotFields(`<form id="robot-form-${attr(bot.id)}" class="bot-inline-form"><div class="bot-settings-grid">${settingsPanel('名称与功能','',basics)}${settingsPanel('服务范围','',scopeControls(bot,slots,{bot:true}))}${settingsPanel('用户条件','',policy)}${settingsPanel('功能开放时间','设置日期与时间范围。','<div data-bot-time-rules></div>')}${settingsPanel('手动报名','',manualEnrollmentControls(bot),'bot-manual-panel')}</div><div class="bot-inline-save"><span data-save-status role="status"></span><div class="inline-error" role="alert"></div><button type="submit" class="btn primary">保存机器人设置</button></div></form>`,bot.id);
+  return uniqueBotFields(`<form id="robot-form-${attr(bot.id)}" class="bot-inline-form"><div class="bot-settings-grid">${settingsPanel('名称与功能','',basics+botAvatarControls(bot))}${settingsPanel('服务范围','',scopeControls(bot,slots,{bot:true}))}${settingsPanel('用户条件','',policy)}${settingsPanel('功能开放时间','设置日期与时间范围。','<div data-bot-time-rules></div>')}${settingsPanel('手动报名','',manualEnrollmentControls(bot),'bot-manual-panel')}</div><div class="bot-inline-save"><span data-save-status role="status"></span><div class="inline-error" role="alert"></div><button type="submit" class="btn primary">保存机器人设置</button></div></form>`,bot.id);
 }
 function markBotDirty(form){
   form.dataset.dirty='true';const status=form.querySelector('[data-save-status]');if(status)status.textContent='有未保存的修改';
@@ -74,7 +75,7 @@ async function loadInlineBot(card){
     };
     refreshBroadcast();trackBotDraft(form);trackBotDraft(broadcastForm);
     bindForm(form.id,async(data,_form,epoch)=>{
-      const saved=await botSaveRequest(form,`/api/bots/${encodeURIComponent(id)}`,{method:'PATCH',body:{name:data.get('name').trim(),active:data.has('active'),simple_login_enabled:data.has('simple_login_enabled'),capabilities:capabilitiesToSave(bot,data),notification_types:data.getAll('notification_types'),...scopeBody(data,true),user_policy:readPolicy(),capability_rules:readTime().filter(r=>r.capabilities.length)}});
+      const saved=await botSaveRequest(form,`/api/bots/${encodeURIComponent(id)}`,{method:'PATCH',body:{name:data.get('name').trim(),active:data.has('active'),simple_login_enabled:data.has('simple_login_enabled'),show_member_avatars:data.has('show_member_avatars'),capabilities:capabilitiesToSave(bot,data),notification_types:data.getAll('notification_types'),...scopeBody(data,true),user_policy:readPolicy(),capability_rules:readTime().filter(r=>r.capabilities.length)}});
       if(epoch!==state.epoch||!card.isConnected)return;
       bot=saved;state.bots=state.bots.map(b=>b.id===id?saved:b);robotSaved(form);updateRobotSummary(card,bot);refreshBroadcast();toast('机器人设置已保存。');
     });

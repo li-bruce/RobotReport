@@ -501,8 +501,9 @@ def mount_portal(app, platform, clock, root):
         return archive(request).library(event_id,tag=tag,kind=kind,offset=offset,limit=limit)
 
     @app.get('/member/collection')
-    def member_collection(request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24):
-        return archive(request).library(collected=True,tag=tag,kind=kind,offset=offset,limit=limit)
+    def member_collection(request:Request,tag:str='',kind:str='',offset:int=0,limit:int=24,date_from:str='',date_to:str='',timeline:bool=False):
+        return archive(request).library(collected=True,tag=tag,kind=kind,offset=offset,limit=limit,
+                                        date_from=date_from,date_to=date_to,timeline=timeline)
 
     def daily_manager(request,write=False):
         from .daily_media import DailyMedia
@@ -563,7 +564,15 @@ def mount_portal(app, platform, clock, root):
 
     @app.get('/member/avatar')
     def avatar(request:Request):
-        return FileResponse(workspace(request).avatar(),media_type='image/png',headers={'Cache-Control':'no-store'})
+        from fastapi.responses import Response
+        owner=workspace(request)
+        # Upload replaces and deletes the old file. Snapshot these small bytes
+        # before handing off to ASGI, and retry a concurrent replacement once.
+        for attempt in range(2):
+            try:
+                return Response(owner.avatar().read_bytes(),media_type='image/png',headers={'Cache-Control':'no-store'})
+            except FileNotFoundError:
+                if attempt:raise ValueError('头像暂不可用，请重试') from None
 
     @app.post('/member/avatar')
     async def save_avatar(request:Request):
