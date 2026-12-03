@@ -17,7 +17,10 @@ run("state.epoch=3;state.viewEpoch=3;state.authed=true;state.venueId=1;state.ven
 run("api=async(path,options={})=>{sent.push({path,...options});if(path==='/api/bot-capabilities')return {capabilities:catalog,notifications:notices};if(path==='/api/bots')return {bots};if(path==='/api/groups')return options.method?{id:'created-group',name:options.body.name}:{groups};if(path.includes('/connection'))return {callback_url:'http://localhost/kingsoft/callback/student/local-secret',webhook_url:'https://xz.wps.cn/api/v1/webhook/send?key=local-fixture'};if(path.includes('/channels'))return {channels:channels.filter(c=>c.bot_id==='student')};return {reply:'**会员注册** · 注册'}}");
 (async()=>{
   assert.equal(run("channelSupportsBusiness({capabilities:['daily_events']},'messages')"),false);
+  // The shared page help follows the active route, as it does in the browser.
+  run("state.route='bots'");
   await run('renderBotWorkspace(3)');let html=node('#main').innerHTML;
+  assert.equal((html.match(/href="\/guide\/admin#robots"/g)||[]).length,1,'one contextual help link');
   for(const action of ['bot-new'])assert.match(html,new RegExp('data-action="'+action+'"'));
   assert.doesNotMatch(html,/data-action="bot-callback"|已移除的群|连接详情与维护|removed-group|<script>旧群/);
   assert.match(html,/周一至周五 · 第一场 17:30–20:30/);assert.match(html,/aria-label="业务组合"/);
@@ -39,7 +42,7 @@ run("api=async(path,options={})=>{sent.push({path,...options});if(path==='/api/b
   run("bots[0].capabilities=['registration']");
   await run("editBotScope('student')");assert.doesNotMatch(ctx.modal,/value="daily_events" checked/);assert.match(ctx.modal,/value="registration" checked/);
   ctx.data={name:'学生机器人',active:'on',capabilities:[],venue_mode:'selected',scope_venue_ids:['1'],slot_mode:'all'};
-  await run("forms['bot-form'](new FormData(data),{},3)");assert.deepEqual(plain(ctx.sent.at(-1).body),{name:'学生机器人',active:true,simple_login_enabled:false,capabilities:['messages'],notification_types:[],capability_rules:[],venue_ids:[1],slot_keys:null,allow_external_substitute:false,external_auto_promote:false,external_slot_keys:[],user_policy:{enabled:false,match:'all',rules:[]}});
+  await run("forms['bot-form'](new FormData(data),{},3)");assert.deepEqual(plain(ctx.sent.at(-1).body),{name:'学生机器人',active:true,simple_login_enabled:false,show_member_avatars:false,capabilities:['messages'],notification_types:[],capability_rules:[],venue_ids:[1],slot_keys:null,allow_external_substitute:false,external_auto_promote:false,external_slot_keys:[],user_policy:{enabled:false,match:'all',rules:[]}});
   await run('editGroup(null)');assert.doesNotMatch(ctx.modal,/name="chat_id"|Robot Key/);await run("forms['group-form'](new FormData({name:'新建群'}),{},3)");assert.deepEqual(plain(ctx.sent.at(-1).body),{name:'新建群'});
   const form=node('#channel-form');form.elements={group_id:{value:'group-a'},webhook_url:{value:''}};
   await run("editChannelScope('student','student-channel')");for(const name of ['group_id','callback_url','webhook_url'])assert.match(ctx.modal,new RegExp('name="'+name+'"'));

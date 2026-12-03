@@ -54,7 +54,7 @@ function installMemberArchive(){
 q('#archive-close').onclick=closeArchive;
 q('#event-archive-dialog').addEventListener('cancel',event=>{event.preventDefault();closeArchive();});
 q('#my-events').onclick=event=>{const button=event.target.closest('[data-open-event]');if(button)openArchive(Number(button.dataset.openEvent));};
-q('#open-collection').onclick=()=>openArchive();
+// Personal collections have a dedicated workspace entry.
 q('#archive-tabs').onclick=event=>{const button=event.target.closest('[data-archive-tab]');if(button)showArchiveTab(button.dataset.archiveTab).catch(error=>message(error.message));};
 q('#archive-body').onchange=event=>{if(event.target.id==='archive-schedule-mine')paintArchiveSchedule(event.target.checked);};
 q('#archive-body').onclick=event=>{

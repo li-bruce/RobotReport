@@ -152,7 +152,8 @@ class EventArchive:
             else:db.execute('DELETE FROM member_media_collection WHERE scope_id=? AND user_id=? AND media_id=?',key)
         return {'message':'已收录到个人历史' if selected else '已移出个人历史','item':self.record(media_id)}
 
-    def library(self,event_id=None,*,collected=False,daily=False,tag='',kind='',offset=0,limit=24,date_from='',date_to='',group_id=None):
+    def library(self,event_id=None,*,collected=False,daily=False,tag='',kind='',offset=0,limit=24,date_from='',date_to='',group_id=None,timeline=False):
+        """Page only authorized media; timeline uses capture/activity date, then a stable ID."""
         if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=60:raise ValueError('分页参数无效')
         if kind not in ('','image','video','file'):raise ValueError('素材类型无效')
         labels=tags(tag)
@@ -165,14 +166,17 @@ class EventArchive:
         if event_id is not None:self.event(event_id,allow_club=True)
         query="""SELECT m.id,m.tournament_id,COALESCE(meta.visibility,'participants') AS visibility FROM media m
             LEFT JOIN event_media_meta meta ON meta.media_id=m.id LEFT JOIN daily_media d ON d.media_id=m.id
+            LEFT JOIN tour_events event ON event.id=m.tournament_id
             WHERE (m.tournament_id IS NOT NULL OR (d.scope_id=? AND d.status='active' AND
               (?=1 OR d.owner_id=? OR meta.visibility='club' OR (meta.visibility='groups' AND EXISTS(
                 SELECT 1 FROM daily_media_groups dg JOIN member_group_links mg ON mg.group_id=dg.group_id
                 WHERE dg.media_id=m.id AND mg.chat_id=? AND mg.user_id=?)))))"""
         values=[self.ctx.scope_id,int(self.ctx.can('event.manage')),self.ctx.actor,self.ctx.scope_id,self.ctx.actor]
         if daily:query+=' AND d.media_id IS NOT NULL'
-        if date_from:query+=' AND COALESCE(d.activity_date,SUBSTR(m.created_at,1,10))>=?';values.append(date_from)
-        if date_to:query+=' AND COALESCE(d.activity_date,SUBSTR(m.created_at,1,10))<=?';values.append(date_to)
+        date_column=("COALESCE(NULLIF(SUBSTR(meta.captured_at,1,10),''),d.activity_date,NULLIF(event.date,''),SUBSTR(m.created_at,1,10))"
+                     if timeline else 'COALESCE(d.activity_date,SUBSTR(m.created_at,1,10))')
+        if date_from:query+=' AND '+date_column+'>=?';values.append(date_from)
+        if date_to:query+=' AND '+date_column+'<=?';values.append(date_to)
         if group_id is not None:
             query+=' AND EXISTS(SELECT 1 FROM daily_media_groups filter_group WHERE filter_group.media_id=m.id AND filter_group.group_id=?)';values.append(group_id)
         if event_id is not None:query+=' AND m.tournament_id=?';values.append(event_id)
@@ -184,7 +188,8 @@ class EventArchive:
             query+=''' AND (EXISTS(SELECT 1 FROM event_media_tags t WHERE t.media_id=m.id AND t.tag=?) OR
                 EXISTS(SELECT 1 FROM member_media_tags p WHERE p.media_id=m.id AND p.scope_id=? AND p.user_id=? AND p.tag=?))'''
             values.extend((label,self.ctx.scope_id,self.ctx.actor,label))
-        with connect(self.ctx.db_path) as db:candidates=list(db.execute(query+' ORDER BY m.created_at DESC,m.id',values))
+        ordering=date_column+' DESC,m.id' if timeline else 'm.created_at DESC,m.id'
+        with connect(self.ctx.db_path) as db:candidates=list(db.execute(query+' ORDER BY '+ordering,values))
         ids=[]
         for row in candidates:
             try:

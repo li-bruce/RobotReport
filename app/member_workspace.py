@@ -105,11 +105,14 @@ class MemberWorkspace:
         with connect(self.ctx.db_path) as db:
             counts=db.execute('''SELECT COUNT(*),SUM(r.guest_index>0),SUM(r.status='cancelled')
                 FROM registrations r WHERE r.chat_id=? AND r.user_id=?''',(self.ctx.scope_id,self.ctx.actor)).fetchone()
+            theme_row=db.execute("SELECT value FROM config WHERE key='theme'").fetchone()
+            theme=json.loads(theme_row[0]) if theme_row else {}
             trend=[dict(row) for row in db.execute('''SELECT s.date,COUNT(*) AS count FROM registrations r JOIN sessions s ON s.id=r.session_id
                 WHERE r.chat_id=? AND r.user_id=? AND r.guest_index=0 AND r.status='active' AND s.date>=? AND s.date<=?
                 GROUP BY s.date ORDER BY s.date''',(self.ctx.scope_id,self.ctx.actor,(self.clock().date()-timedelta(days=29)).isoformat(),self.clock().date().isoformat()))]
         stats=self.matches(limit=1)['statistics']
-        return {'profile':self.profile(),'summary':{'registrations':counts[0],'guests':counts[1] or 0,
+        # Expose only presentation data, never the administrative config object.
+        return {'profile':self.profile(),'appearance':{'accent':theme.get('accent','#197661')},'summary':{'registrations':counts[0],'guests':counts[1] or 0,
                     'cancelled':counts[2] or 0,'played':stats['played'],'wins':stats['wins'],'losses':stats['losses'],'win_rate':stats['win_rate']},
                 'trend':trend,'upcoming':sorted((row for row in rows if row['status']=='active' and row['phase']!='past'),key=lambda row:(row['date'],row['start']))[:8]}
 

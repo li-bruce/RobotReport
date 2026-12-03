@@ -1,46 +1,46 @@
 /* The shared-space model is the homepage's visual anchor. */
-.brand-mark{transform:none;border-radius:12px}
+.brand-mark{transform:none;border-radius:var(--gs-radius-inner)}
 .brand-mark .icon{width:30px;height:30px}
 .brand small{letter-spacing:1.3px}
 /* The concept scene belongs to the sign-in screen; dashboards keep their operational layout. */
 .login.gather-login{position:relative;isolation:isolate;min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:center;gap:40px;padding:clamp(32px,5vw,80px);background:#eaf9fc url('/static/brand/gatherspace-login-desktop.png?v=star20261022') center/100% auto no-repeat}
 .gather-login:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#f4f9fa80 0%,#f4f9fa00 20%)}
 .gather-login-title{align-self:start;min-width:0}
-.gather-login-title h1{display:flex;align-items:baseline;gap:20px;white-space:nowrap;font:650 clamp(42px,4.5vw,72px)/1.2 var(--display);letter-spacing:.06em;color:#123f4b}
+.gather-login-title h1{display:flex;align-items:baseline;gap:20px;white-space:nowrap;font:650 clamp(42px,4.5vw,72px)/1.2 var(--display);letter-spacing:.06em;color:var(--gs-blue)}
 .gather-login-title h1 span{font:500 .38em/1.2 var(--display);letter-spacing:.015em}
-.gather-login-functions{white-space:nowrap;font-size:14px;font-weight:600;color:#1b4d59;margin-top:14px;line-height:1.8}
-.gather-login-access{width:100%;padding:32px;border:1px solid #ffffff9e;border-radius:22px;background:linear-gradient(135deg,#ffffff29,#e6f5fa10);box-shadow:0 20px 60px #123f4b1a,inset 0 1px 0 #ffffff73,inset 0 -1px 0 #ffffff26;-webkit-backdrop-filter:blur(6px) saturate(118%);backdrop-filter:blur(6px) saturate(118%)}
-.gather-login .login-form input{background:#ffffff80;border-color:#ffffffb3;box-shadow:inset 0 1px 3px #15556308}
-.gather-login .login-form input:focus{background:#ffffffa6;border-color:#197c8c;box-shadow:0 0 0 3px #197c8c24}
+.gather-login-functions{white-space:nowrap;font-size:14px;font-weight:600;color:var(--gs-blue);margin-top:14px;line-height:1.8}
+.gather-login-access{width:100%;padding:32px;border:1px solid #ffffff9e;border-radius:var(--gs-radius);background:linear-gradient(135deg,#ffffff29,#e6f5fa10);box-shadow:0 20px 60px #123f4b1a,inset 0 1px 0 #ffffff73,inset 0 -1px 0 #ffffff26;-webkit-backdrop-filter:blur(6px) saturate(118%);backdrop-filter:blur(6px) saturate(118%)}
+.gather-login .login-form input{background:#ffffff80;border-color:var(--gs-line);box-shadow:inset 0 1px 3px #15556308}
+.gather-login .login-form input:focus{background:var(--gs-surface);border-color:var(--gs-accent);box-shadow:var(--gs-shadow)}
 .gather-login .login-form h2,.gather-login .login-form label,.gather-login .login-guide a{text-shadow:0 1px 8px #ffffffb3}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gather-login-access{background:#f2fafbb3}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gather-login-access{background:var(--gs-surface)}}
 .gather-login .login-form h2{font-size:23px;margin:0 0 24px}
 .gather-login .login-form .field{margin-bottom:8px}
 .gather-login .login-form .btn{min-height:44px}
 .gather-login .login-guide{margin:12px 0 0;font-size:12px}
 /* Lightweight first paint; the illustration is revealed only after decoding. */
-.gather-boot{position:relative;min-height:100svh;background:#eaf9fc}
+.gather-boot{position:relative;min-height:100svh;background:var(--gs-surface)}
 .gather-login-loader{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 30% 30%,#d4f1f0 0,transparent 55%),radial-gradient(ellipse at 75% 75%,#dfedf8 0,transparent 55%),#eff9fb;opacity:1;visibility:visible;transition:opacity .38s ease,visibility 0s}
-.gather-loading-content{text-align:center;color:#174c59;max-width:100%}
+.gather-loading-content{text-align:center;color:var(--gs-blue);max-width:100%}
 .gather-loading-symbol{position:relative;display:grid;place-items:center;width:132px;height:132px;margin:0 auto 26px}
-.gather-loading-symbol>span{display:grid;place-items:center;width:68px;height:68px;border-radius:22px;font:600 34px/1 var(--display);color:white;background:linear-gradient(145deg,#358e99,#155463);box-shadow:0 12px 30px #226b782b,inset 0 1px 1px #ffffff73;animation:gather-breathe 2.8s ease-in-out infinite}
+.gather-loading-symbol>span{display:grid;place-items:center;width:68px;height:68px;border-radius:var(--gs-radius);font:600 34px/1 var(--display);color:var(--gs-on-accent);background:linear-gradient(145deg,#358e99,#155463);box-shadow:0 12px 30px #226b782b,inset 0 1px 1px #ffffff73;animation:gather-breathe 2.8s ease-in-out infinite}
 .gather-loading-orbit{position:absolute;inset:3px;border:1px solid #2e839e26;border-radius:50%;animation:gather-orbit 12s linear infinite}
-.gather-loading-orbit i{position:absolute;left:calc(50% - 4px);top:-4px;width:8px;height:8px;border-radius:50%;background:#408d98;transform-origin:4px 66px;box-shadow:0 0 0 5px #ffffff80}
-.gather-loading-orbit i:nth-child(2){transform:rotate(60deg);background:#74aaa7}
-.gather-loading-orbit i:nth-child(3){transform:rotate(120deg);background:#9cb7c6}
-.gather-loading-orbit i:nth-child(4){transform:rotate(180deg);background:#d2ad6c}
-.gather-loading-orbit i:nth-child(5){transform:rotate(240deg);background:#9cb7c6}
-.gather-loading-orbit i:nth-child(6){transform:rotate(300deg);background:#74aaa7}
+.gather-loading-orbit i{position:absolute;left:calc(50% - 4px);top:-4px;width:8px;height:8px;border-radius:50%;background:var(--gs-accent);transform-origin:4px 66px;box-shadow:var(--gs-shadow)}
+.gather-loading-orbit i:nth-child(2){transform:rotate(60deg);background:var(--gs-accent)}
+.gather-loading-orbit i:nth-child(3){transform:rotate(120deg);background:var(--gs-accent)}
+.gather-loading-orbit i:nth-child(4){transform:rotate(180deg);background:var(--gs-accent)}
+.gather-loading-orbit i:nth-child(5){transform:rotate(240deg);background:var(--gs-accent)}
+.gather-loading-orbit i:nth-child(6){transform:rotate(300deg);background:var(--gs-accent)}
 .gather-loading-brand{display:flex;align-items:baseline;justify-content:center;gap:12px;font:600 28px/1.4 var(--display);letter-spacing:.08em}
-.gather-loading-brand span{font:500 15px/1.4 var(--display);letter-spacing:.02em;color:#4b7883}
-.gather-loading-status{margin:16px 0 14px;font-size:13px;letter-spacing:.12em;color:#557782}
+.gather-loading-brand span{font:500 15px/1.4 var(--display);letter-spacing:.02em;color:var(--gs-muted)}
+.gather-loading-status{margin:16px 0 14px;font-size:13px;letter-spacing:.12em;color:var(--gs-muted)}
 .gather-loading-track{width:112px;height:3px;margin:0 auto;overflow:hidden;border-radius:3px;background:#2c7d8c17}
 .gather-loading-track span{display:block;width:45%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#318e9630,#318e96);animation:gather-travel 1.6s ease-in-out infinite}
 .gather-loading-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:24px}
 .gather-loading-actions[hidden],.gather-loading-actions button[hidden]{display:none}
-.gather-loading-actions button{min-height:44px;padding:10px 18px;border:1px solid #2c7d8c40;border-radius:12px;background:#ffffff88;color:#174c59;font:600 13px/1.4 var(--body);cursor:pointer}
-.gather-loading-actions button:hover{background:#fff}
-.gather-loading-actions button:focus-visible{outline:3px solid #197c8c;outline-offset:3px}
+.gather-loading-actions button{min-height:44px;padding:10px 18px;border:1px solid #2c7d8c40;border-radius:var(--gs-radius-inner);background:#ffffff88;color:var(--gs-blue);font:600 13px/1.4 var(--body);cursor:pointer}
+.gather-loading-actions button:hover{background:var(--gs-surface)}
+.gather-loading-actions button:focus-visible{outline:3px solid var(--gs-accent);outline-offset:3px}
 .gather-login>.gather-login-title,.gather-login>.gather-login-access{transition:opacity .4s ease,transform .4s ease,visibility 0s}
 .gather-login.is-loading>.gather-login-title,.gather-login.is-loading>.gather-login-access{opacity:0;visibility:hidden;transform:translateY(8px)}
 .gather-login.is-ready>.gather-login-loader{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .38s ease,visibility 0s .38s}

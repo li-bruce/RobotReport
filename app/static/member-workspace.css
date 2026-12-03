@@ -1,0 +1,136 @@
+/* Bounded member workspace. Reuses the shared surface, typography and control tokens. */
+[data-surface=member] body:has(#member-panel:not([hidden])) {height:100dvh;overflow:hidden}
+[data-surface=member] main:has(#member-panel:not([hidden])) {height:calc(100dvh - 76px);padding:24px 32px;max-width:1520px;display:flex;flex-direction:column;min-height:0}
+[data-surface=member] #member-panel {height:100%;min-height:0}
+[data-surface=member] .gs-member-workspace {height:100%;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:stretch}
+.gs-member-sidebar {display:flex;flex-direction:column;min-height:0;gap:16px}
+[data-surface=member] .member-heading {padding:18px 12px 6px;margin:0}
+[data-surface=member] .member-identity {display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
+[data-surface=member] .member-identity h1 {font-size:19px;margin:0;line-height:1.5}
+[data-surface=member] .member-identity p {font-size:12px;margin:5px 0 0;line-height:1.7;overflow-wrap:anywhere}
+[data-surface=member] .member-identity .avatar {width:52px;height:52px;border-radius:17px}
+[data-surface=member] .member-nav {position:static;flex-direction:column;overflow:auto;flex:none}
+[data-surface=member] .member-nav button {justify-content:flex-start;width:100%;flex:none;flex-direction:row}
+[data-surface=member] .gs-member-content {height:100%;min-height:0}
+[data-surface=member] .gs-member-content>[data-panel] {height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+[data-surface=member] #activities-panel,[data-surface=member] #media-panel {display:flex;flex-direction:column;align-items:stretch;gap:0;overflow:hidden;scrollbar-gutter:auto}
+[data-surface=member] #activities-panel>#activity-filters {grid-template-columns:1fr 1fr 1fr auto;margin:0 0 16px;gap:12px}
+[data-surface=member] .section-heading {flex:none;margin-bottom:18px}
+[data-surface=member] .member-footer {display:none}
+[data-surface=member] #status:not(:empty) {position:fixed;top:84px;left:50%;transform:translateX(-50%);max-width:min(580px,90vw);padding:12px 18px;border:1px solid var(--gs-line);border-radius:12px;background:var(--gs-solid);box-shadow:var(--gs-float-shadow);z-index:100;margin:0}
+.gs-record-scroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 6px 16px 0;scrollbar-gutter:stable}
+.gs-record-scroll:focus-visible {outline:2px solid var(--gs-accent);outline-offset:-2px;border-radius:12px}
+.gs-record-scroll[aria-busy=true] {opacity:.55}
+[data-surface=member] .history-filters {flex:none;grid-template-columns:1fr 1fr 1fr auto;padding:12px;margin:0 0 16px;align-items:end;gap:12px}
+[data-surface=member] .history-filters button {align-self:end}
+.gs-pager {display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:14px 0 0;border-top:1px solid var(--gs-line);font-size:12px;color:var(--gs-muted)}
+.gs-pager>div {display:flex;align-items:center;gap:12px}
+[data-surface=member] .gs-pager button {font-size:12px;min-height:36px;padding:7px 12px}
+.member-trend {flex:none;margin-bottom:16px}
+.member-trend>summary {font-size:12px;color:var(--gs-muted);cursor:pointer;padding:8px 0}
+.member-trend[open] {max-height:38%;overflow:auto;padding-right:6px}
+[data-surface=member] .member-summary {gap:10px;margin:12px 0}
+[data-surface=member] .summary-stat {padding:12px}
+[data-surface=member] .summary-stat strong {font-size:23px;margin:6px 0}
+[data-surface=member] .trend-card {width:100%;margin:0;padding:14px}
+[data-surface=member] .trend-card #trend {min-height:120px}
+[data-surface=member] .activity-row {margin-bottom:12px;padding:16px;border-radius:14px;box-shadow:none;background:var(--gs-inset)}
+[data-surface=member] .gs-activity-date {padding:8px;min-width:60px}
+[data-surface=member] .gs-activity-date strong {font-size:24px}
+[data-surface=member] .gs-activity-description h3 {font-size:15px}
+.gs-profile-avatar {display:flex;align-items:center;gap:20px;padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--gs-line)}
+[data-surface=member] .gs-profile-avatar .avatar {width:88px;height:88px;flex:none;border-radius:24px;overflow:hidden;font-size:32px}
+.gs-profile-avatar .avatar img {width:100%;height:100%;object-fit:cover}
+[data-surface=member] .gs-profile-avatar p {margin:8px 0 0;font-size:11px}
+[data-surface=member] .upload-avatar {cursor:pointer;position:relative;min-height:40px}
+[data-surface=member] .upload-avatar input {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.upload-avatar:focus-visible,.upload-avatar:focus-within {outline:2px solid var(--gs-accent);outline-offset:2px}
+/* A quiet date rail and image-first tiles, not a form per photograph. */
+[data-surface=member] #library-filters {grid-template-columns:1.2fr .8fr auto;background:none;border:0;padding:0;gap:8px 12px;margin-bottom:8px}
+[data-surface=member] #library-filters>label {gap:0}
+.library-dates {grid-column:1/-1}
+.library-dates>summary {font-size:11px;color:var(--gs-muted);cursor:pointer;padding:4px 0}
+.library-dates>div {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:10px}
+.gs-library-tags {display:flex;gap:8px;flex-wrap:wrap;max-height:72px;overflow:auto;flex:none;margin-bottom:18px}
+[data-surface=member] .gs-library-tags button {padding:5px 10px;min-height:30px;font-size:12px;border-radius:8px;color:var(--gs-muted);background:var(--gs-inset)}
+[data-surface=member] .gs-library-tags button[aria-pressed=true] {color:var(--gs-accent);border-color:var(--gs-accent)}
+.gs-photo-month {margin:0 0 28px}
+.gs-photo-month>h3 {font-size:15px;font-weight:500;margin:0 0 20px;color:var(--gs-muted);display:flex;align-items:baseline;gap:10px}
+.gs-photo-month>h3>span {font-size:22px;color:var(--gs-text)}
+.gs-photo-day {display:grid;grid-template-columns:48px minmax(0,1fr);gap:16px;margin-bottom:26px}
+.gs-photo-day>time {display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-variant-numeric:tabular-nums;border-right:1px solid var(--gs-line)}
+.gs-photo-day>time>strong {font-size:23px;font-weight:450;line-height:1.3}
+.gs-photo-day>time>span {font-size:10px;color:var(--gs-muted)}
+.gs-photo-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 16px;align-items:start}
+.gs-photo-card {min-width:0;margin:0}
+[data-surface=member] button.gs-photo-preview {width:100%;aspect-ratio:4/3;display:block;position:relative;padding:0;border:0;overflow:hidden;border-radius:12px;background:var(--gs-soft)}
+.gs-photo-preview img {width:100%;height:100%;object-fit:cover;display:block;transition:transform 180ms ease}
+.gs-photo-preview:hover img {transform:scale(1.025)}
+.gs-photo-card figcaption {padding-top:10px;display:grid;gap:5px;min-width:0}
+.gs-photo-card figcaption>strong {font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-photo-origin {font-size:10px;color:var(--gs-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-photo-tags {display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+[data-surface=member] .gs-photo-tags :is(button,span) {font-size:10px;padding:2px 5px;min-height:22px;border:0;background:var(--gs-soft);color:var(--gs-muted);border-radius:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-media-placeholder {height:100%;display:grid;place-items:center;color:var(--gs-muted)}
+.gs-media-placeholder .icon {width:30px;height:30px}
+.gs-media-kind {position:absolute;bottom:10px;left:12px;font-size:11px;color:var(--gs-muted)}
+.gs-library-empty {display:grid;place-content:center;justify-items:center;height:100%;min-height:150px;gap:12px}
+.gs-library-empty .icon {width:32px;height:32px;color:var(--gs-muted)}
+[data-surface=member] dialog.gs-media-dialog {width:min(1080px,calc(100vw - 32px));max-width:1080px;padding:24px;overflow:auto}
+#library-detail {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:24px}
+.gs-media-full {display:grid;place-items:center;min-height:280px;border-radius:12px;overflow:hidden;background:var(--gs-inset)}
+.gs-media-full :is(img,video) {display:block;width:100%;max-height:65dvh;object-fit:contain}
+.gs-media-meta {min-width:0}
+.gs-media-meta>p {font-size:12px}
+.gs-media-meta form {margin-top:24px}
+.gs-media-meta footer {display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.gs-media-meta footer>a {margin-right:auto;font-size:12px}
+@media(max-width:1100px){
+ [data-surface=member] .gs-member-workspace {grid-template-columns:180px minmax(0,1fr);gap:18px}
+ .gs-photo-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ [data-surface=member] #library-filters {grid-template-columns:1fr 1fr auto}
+ [data-surface=member] .history-filters {grid-template-columns:1fr 1fr}
+ [data-surface=member] #activities-panel>#activity-filters {grid-template-columns:1fr 1fr}
+}
+@media(max-width:700px){
+ [data-surface=member] main:has(#member-panel:not([hidden])) {height:calc(100dvh - 68px);padding:8px 10px max(86px,calc(78px + env(safe-area-inset-bottom)))}
+ [data-surface=member] .gs-member-workspace {display:flex;flex-direction:column;gap:10px}
+ .gs-member-sidebar {flex:none;display:block}
+ [data-surface=member] .member-heading {padding:0 8px;margin:0}
+ [data-surface=member] .member-identity {flex-direction:row;align-items:center;gap:10px}
+ [data-surface=member] .member-identity .avatar {width:36px;height:36px;border-radius:12px;font-size:16px}
+ [data-surface=member] .member-identity h1 {font-size:14px}
+ [data-surface=member] .member-identity p {margin:1px 0 0;font-size:10px}
+ [data-surface=member] .member-nav {position:fixed;display:flex;flex-direction:row;overflow:visible}
+ [data-surface=member] .member-nav button {flex:1;width:auto;flex-direction:column;gap:4px;justify-content:center;font-size:10px;padding:7px 1px}
+ [data-surface=member] .gs-member-content {flex:1;min-height:0;height:auto}
+ [data-surface=member] .gs-member-content>[data-panel] {padding:16px 12px}
+ [data-surface=member] .section-heading {margin-bottom:12px;gap:8px}
+ [data-surface=member] .section-heading h2 {font-size:19px}
+ [data-surface=member] .history-filters {padding:10px;gap:8px;margin-bottom:12px}
+ [data-surface=member] .history-filters label {font-size:11px;gap:5px}
+ [data-surface=member] #library-filters [name=tag] {width:100%}
+ [data-surface=member] #library-filters button {grid-column:auto;grid-row:auto}
+ [data-surface=member] #library-filters {grid-template-columns:1fr 1fr auto}
+ [data-surface=member] #library-filters label {min-width:0}
+ [data-surface=member] #library-filters button {padding:8px;font-size:12px}
+ .gs-library-tags {margin-bottom:12px;max-height:68px;gap:6px}
+ .gs-photo-day {grid-template-columns:30px minmax(0,1fr);gap:10px;margin-bottom:22px}
+ .gs-photo-day>time>strong {font-size:19px}
+ .gs-photo-grid {gap:18px 10px}
+ .gs-photo-month>h3 {margin-bottom:12px;font-size:12px}
+ .gs-photo-month>h3>span {font-size:19px}
+ .gs-photo-card figcaption>strong {font-size:11px}
+ .gs-photo-tags {gap:3px}.gs-photo-tags :is(button,span) {font-size:9px}
+ .gs-pager {gap:6px;padding-top:10px;font-size:10px}
+ .gs-pager>div {gap:6px}
+ [data-surface=member] .gs-pager button {padding:6px 8px;min-height:40px;font-size:11px}
+ [data-surface=member] .activity-row {padding:12px;gap:10px;margin-bottom:10px}
+ [data-surface=member] .gs-profile-avatar {gap:14px}
+ [data-surface=member] .gs-profile-avatar .avatar {width:72px;height:72px;border-radius:20px}
+ [data-surface=member] #status:not(:empty) {top:72px;font-size:12px}
+ #library-detail {grid-template-columns:minmax(0,1fr);gap:18px}
+ .gs-media-full {min-height:180px}.gs-media-full :is(img,video) {max-height:40dvh}
+ [data-surface=member] dialog.gs-media-dialog {padding:18px;width:calc(100vw - 16px)}
+}
+@media(prefers-reduced-motion:reduce){.gs-photo-preview img {transition:none}.gs-photo-preview:hover img {transform:none}}

@@ -2,9 +2,10 @@
 const q=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const local=path=>globalThis.GatherClub?GatherClub.path(path):path;
-const views=new Set(['booking','activities','matches','profile']);
+const views=new Set(['booking','activities','matches','media','profile']);
 let member=null,profile=null,overview=null,sessions=[],selected=null,onsite=false,identityVersion=0;
-let recordKind='',avatarVersion=0;
+let recordKind='',avatarVersion=0,activityOffset=0,matchOffset=0,activityCount=0,matchCount=0;
+const recordPageSize=20;
 let bookingVersion=0,activityVersion=0,matchVersion=0,activityRows=[],matchRows=[],activeView='booking',mutating=false,pendingAction=null;
 function message(text,ok=false){q('#status').textContent=text;q('#status').classList.toggle('success',ok);}
 async function api(path,body,raw=false){
@@ -16,7 +17,7 @@ async function api(path,body,raw=false){
 }
 async function busy(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}finally{button.disabled=false;}}
 function actionId(){const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');}
-function showLogin(){identityVersion++;closeArchive();member=null;profile=null;all('dialog[open]').forEach(el=>el.close());q('#member-panel').hidden=true;q('#password-setup-panel').hidden=true;q('#login-panel').hidden=false;}
+function showLogin(){identityVersion++;closeArchive();resetMemberLibrary();member=null;profile=null;all('dialog[open]').forEach(el=>el.close());q('#member-panel').hidden=true;q('#password-setup-panel').hidden=true;q('#login-panel').hidden=false;}
 function loginMode(mode){all('[data-login-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.loginMode===mode)));q('#simple-login-form').hidden=mode!=='simple';q('#login-form').hidden=mode!=='password';}
 function passwordSetup(){q('#initial-password-form').reset();q('#member-panel').hidden=true;q('#login-panel').hidden=true;q('#password-setup-panel').hidden=false;q('#setup-note').textContent=member.name+'，设置密码后即可继续。';q('#setup-error').textContent='';q('#setup-login-label').hidden=!member.needs_login_name;const input=q('#initial-password-form').elements.login;input.disabled=!member.needs_login_name;input.required=member.needs_login_name;}
 async function initialize(){
@@ -29,28 +30,46 @@ async function loadMember(){
   const epoch=++identityVersion;const info=await api('session');if(epoch!==identityVersion)return;member=info;
   if(member.password_required){passwordSetup();return;}
   const data=await api('overview');if(epoch!==identityVersion)return;overview=data;profile=data.profile;
+  globalThis.GatherFrost?.setAccent(data.appearance?.accent);
   q('#login-panel').hidden=true;q('#password-setup-panel').hidden=true;q('#member-panel').hidden=false;
   paintIdentity();paintSummary();paintTrend();
   q('#day').min=member.today;const last=new Date(member.today+'T12:00:00');last.setDate(last.getDate()+366);q('#day').max=[last.getFullYear(),String(last.getMonth()+1).padStart(2,'0'),String(last.getDate()).padStart(2,'0')].join('-');q('#day').value=q('#day').value||member.today;
   await showView(activeView);
 }
 function paintIdentity(){
-  q('#greeting').textContent=(profile?.name||member.name)+'，您好';
+  q('#greeting').textContent=profile?.name||member.name;
   const tags=[...(profile?.groups||[]).map(g=>g.name),profile?.level?profile.level+'级':'',profile?.membership?.status_label||'会员'];
   q('#member-tags').textContent=tags.filter(Boolean).join(' · ');
-  q('#avatar').innerHTML=profile?.avatar_version?`<img src="${esc(local('/member/avatar?v='+profile.avatar_version))}" alt="本人头像">`:esc((profile?.name||member.name).slice(0,1));
+  const avatar=profile?.avatar_version?`<img src="${esc(local('/member/avatar?v='+profile.avatar_version))}" alt="本人头像">`:esc((profile?.name||member.name).slice(0,1));
+  q('#avatar').innerHTML=avatar;q('#profile-avatar').innerHTML=avatar;
 }
 function paintSummary(){
   const s=overview.summary;const rows=[['报名记录',s.registrations,'含本人和同行'],['代报同行',s.guests,'人次'],['出赛记录',s.played,`${s.wins}胜 · ${s.losses}负`],['胜率',s.played?s.win_rate+'%':'—','已完成对局']];
-  q('#member-summary').innerHTML=rows.map(([name,value,note])=>`<div class="summary-stat"><span>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
+  q('#member-summary').innerHTML=rows.map(([name,value,note],i)=>`<div class="summary-stat"><span><i data-icon="${['calendar','users','trophy','chart'][i]}"></i>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
 }
 function paintTrend(){
-  const recorded=overview.trend,counts=new Map(recorded.map(r=>[r.date,r.count])),rows=Array.from({length:30},(_,i)=>{const day=new Date(member.today+'T12:00:00');day.setDate(day.getDate()-29+i);const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');return {date,count:counts.get(date)||0};}),max=Math.max(1,...rows.map(r=>r.count));q('#trend').innerHTML=recorded.length?rows.map(r=>`<div class="trend-bar" style="height:${Math.max(4,r.count/max*100)}%" role="img" aria-label="${esc(r.date)}，${r.count}次" title="${esc(r.date)} · ${r.count}次"></div>`).join(''):'<span class="trend-empty">近30天暂无报名记录</span>';
+  // Presentation only: retain the existing rolling window and server counts.
+  const counts=new Map(overview.trend.map(row=>[row.date,row.count]));
+  const rows=Array.from({length:30},(_,index)=>{
+    const day=new Date(member.today+'T12:00:00');day.setDate(day.getDate()-29+index);
+    const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
+    return {date,count:counts.get(date)||0};
+  });
+  const maximum=Math.max(1,...rows.map(row=>row.count)),total=rows.reduce((value,row)=>value+row.count,0);
+  const startDay=new Date(rows[0].date+'T12:00:00'),offset=(startDay.getDay()+6)%7;
+  const weeks=Math.ceil((offset+rows.length)/7),cells=Array.from({length:weeks*7},(_,index)=>{
+    const row=rows[index-offset];
+    if(!row)return '<span class="gs-trend-spacer" aria-hidden="true"></span>';
+    const level=row.count?Math.max(1,Math.ceil(row.count/maximum*4)):0;
+    return `<span class="gs-trend-day" tabindex="0" role="img" aria-label="${esc(row.date)}，${row.count}次" data-level="${level}"><i class="gs-trend-dot" aria-hidden="true"></i><span class="gs-trend-detail" aria-hidden="true">${esc(row.date)} · ${row.count}次</span></span>`;
+  }).join('');
+  const firstMonth=String(Number(rows[0].date.slice(5,7)))+'月',lastMonth=String(Number(rows[rows.length-1].date.slice(5,7)))+'月';
+  q('#trend').innerHTML=`<div class="gs-trend-overview"><strong>${total}<span>次</span></strong><span>${rows[0].date} — ${rows[rows.length-1].date}</span>${overview.trend.length?'':'<span class="trend-empty">近30天暂无报名记录</span>'}</div><div class="gs-trend-matrix"><div class="gs-trend-months" aria-hidden="true"><span>${firstMonth}</span>${lastMonth===firstMonth?'':`<span>${lastMonth}</span>`}</div><div class="gs-trend-grid">${cells}</div></div>`;
 }
 async function showView(view){
-  if(!views.has(view))return;activeView=view;all('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==view);all('[data-view]').forEach(el=>el.setAttribute('aria-current',el.dataset.view===view?'page':'false'));
+  if(!views.has(view))return;activeView=view;resetMemberLibrary(false);all('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==view);all('[data-view]').forEach(el=>el.setAttribute('aria-current',el.dataset.view===view?'page':'false'));
   history.replaceState(null,'',location.pathname+'#'+view);
-  try{if(view==='booking')await loadSessions();else if(view==='activities')await loadActivities();else if(view==='matches')await loadMatches();else await loadProfile();}catch(error){message(error.message);}
+  try{if(view==='booking')await loadSessions();else if(view==='activities')await loadActivities();else if(view==='matches')await loadMatches();else if(view==='media')await loadMemberLibrary();else await loadProfile();}catch(error){message(error.message);}
 }
 async function loadSessions(){
   const epoch=identityVersion,version=++bookingVersion;q('#sessions').setAttribute('aria-busy','true');q('#sessions').inert=true;
@@ -79,23 +98,28 @@ async function mutate(data){
   }finally{if(epoch===identityVersion){mutating=false;q('#sessions').inert=false;q('#filters').inert=false;}}
 }
 function params(form){const values=new URLSearchParams();for(const [key,value] of new FormData(form))if(value)values.set(key,value);return values;}
-async function loadActivities(more=false){
-  const epoch=identityVersion,version=++activityVersion,query=params(q('#activity-filters'));query.set('offset',more?activityRows.length:0);
-  const data=await api('activities?'+query);if(epoch!==identityVersion||version!==activityVersion)return;activityRows=more?[...activityRows,...data.rows]:data.rows;
-  q('#activities').innerHTML=activityRows.length?'<div class="activity-list">'+activityRows.map((r,i)=>`<article class="activity-row"><div><h3>${esc(r.venue_name)} · ${r.number?'第'+r.number+'场':esc(r.session_name)}</h3><p>${esc(r.date)} · ${esc(r.start)}–${esc(r.end)}</p></div><div class="activity-person">${esc(r.name)}<small>${r.status==='cancelled'?'已取消':{ongoing:'进行中',upcoming:'已报名',past:'历史记录'}[r.phase]}</small></div>${r.can_cancel?`<button type="button" data-cancel-record="${i}">${r.guest_index?'取消同行':'取消本人'}</button>`:''}</article>`).join('')+'</div>':'<p class="empty">暂无符合条件的报名记录。</p>';
-  q('#activities-more').hidden=activityRows.length>=data.count;
+async function loadActivities(offset=0){
+  const requested=Math.max(0,offset);
+  const epoch=identityVersion,version=++activityVersion,query=params(q('#activity-filters'));query.set('offset',requested);query.set('limit',recordPageSize);q('#activities').setAttribute('aria-busy','true');q('#activities').inert=true;
+  q('#activities-prev').disabled=q('#activities-next').disabled=true;
+  try{const data=await api('activities?'+query);if(epoch!==identityVersion||version!==activityVersion)return;if(data.count&&requested>=data.count)return loadActivities(Math.floor((data.count-1)/recordPageSize)*recordPageSize);activityRows=data.rows;activityOffset=requested;activityCount=data.count;
+  q('#activities').innerHTML=activityRows.length?'<div class="activity-list">'+activityRows.map((r,i)=>`<article class="activity-row"><time class="gs-activity-date" datetime="${esc(r.date)}" aria-label="${esc(r.date)}"><strong aria-hidden="true">${esc(r.date.slice(-2))}</strong><span aria-hidden="true">${esc(r.date.slice(0,7))}</span></time><div class="gs-activity-description"><h3>${esc(r.venue_name)} · ${r.number?'第'+r.number+'场':esc(r.session_name)}</h3><p>${esc(r.start)}–${esc(r.end)}</p></div><div class="activity-person">${esc(r.name)}<small>${r.status==='cancelled'?'已取消':{ongoing:'进行中',upcoming:'已报名',past:'历史记录'}[r.phase]}</small></div>${r.can_cancel?`<button type="button" data-cancel-record="${i}">${r.guest_index?'取消同行':'取消本人'}</button>`:''}</article>`).join('')+'</div>':'<p class="empty">暂无符合条件的报名记录。</p>';
+  q('#activities').scrollTop=0;message('');
+  }finally{if(epoch===identityVersion&&version===activityVersion){paintRecordPager('activities',activityCount,activityOffset);q('#activities').inert=false;q('#activities').removeAttribute('aria-busy');}}
 }
 function team(people){return people.map(p=>p.name).join('，');}
 function compactTable(headers,rows){return `<div class="table-wrap"><table class="member-table"><thead><tr>${headers.map(v=>`<th>${esc(v)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;}
-async function loadMatches(more=false){
-  const epoch=identityVersion,version=++matchVersion,query=params(q('#match-filters'));query.set('record_kind',recordKind);query.set('offset',more?matchRows.length:0);
-  const [data,events]=await Promise.all([api('matches?'+query),api('events'+(recordKind&&recordKind!=='casual'?'?kind='+recordKind:''))]);if(epoch!==identityVersion||version!==matchVersion)return;
-  matchRows=more?[...matchRows,...data.rows]:data.rows;const stats=data.statistics;
+async function loadMatches(offset=0){
+  const requested=Math.max(0,offset);
+  const epoch=identityVersion,version=++matchVersion,query=params(q('#match-filters'));query.set('record_kind',recordKind);query.set('offset',requested);query.set('limit',recordPageSize);
+  q('#matches-prev').disabled=q('#matches-next').disabled=true;
+  try{const [data,events]=await Promise.all([api('matches?'+query),api('events'+(recordKind&&recordKind!=='casual'?'?kind='+recordKind:''))]);if(epoch!==identityVersion||version!==matchVersion)return;
+  if(data.count&&requested>=data.count)return loadMatches(Math.floor((data.count-1)/recordPageSize)*recordPageSize);matchRows=data.rows;matchOffset=requested;matchCount=data.count;const stats=data.statistics;
   q('#match-statistics').innerHTML=(stats.by_discipline.length?`<section class="member-card">${compactTable(['类型','场次','胜 / 负','胜率'],stats.by_discipline.map(r=>[r.label,r.played,r.wins+' / '+r.losses,r.win_rate+'%']))}</section>`:'')+
     '<div class="match-combinations">'+[['partners','搭档组合'],['opponents','对手个人'],['opponent_teams','对手组合']].filter(([key])=>stats[key].length).map(([key,label])=>`<details class="member-card"><summary>${label}</summary>${compactTable([label,'场次','我方胜率'],stats[key].slice(0,15).map(r=>[team(r.people),r.played,r.win_rate+'%']))}</details>`).join('')+'</div>';
   q('#match-records').innerHTML=matchRows.length?matchRows.map(r=>`<article class="member-card"><div class="record-header"><h3><small class="record-kind">${r.source==='casual'?'零散对局':r.event_kind==='large'?'大型赛事':'每日比赛'}</small>${esc(r.title||'零散对局')}${r.match_number?' · 第'+r.match_number+'场':''}</h3><span>${r.discipline==='singles'?'单打':({open:'双打',mixed:'混双',mens:'男双',womens:'女双'}[r.doubles_category]||'组队')}</span></div><p class="hint">${esc(r.date)} · ${esc(r.venue_name)}</p><div class="versus"><span>${esc(team(r.team_a))}</span><strong>${r.scores.length?esc(r.scores.map(pair=>pair.join(' : ')).join(' / ')):(r.winner==='a'?'胜 : 负':'负 : 胜')}</strong><span>${esc(team(r.team_b))}</span></div><p class="win-note">${esc(team(r['team_'+r.winner]))} 获胜</p></article>`).join(''):'<p class="empty">还没有已完成的对局。可在群里发送“记录”记下比赛。</p>';
-  q('#matches-more').hidden=matchRows.length>=data.count;
   renderMemberEvents(recordKind==='casual'?[]:events.events);
+  }finally{if(epoch===identityVersion&&version===matchVersion)paintRecordPager('matches',matchCount,matchOffset);}
 }
 async function loadProfile(){const epoch=identityVersion,avatarRevision=avatarVersion;q('#profile-form').inert=true;q('#profile-panel').setAttribute('aria-busy','true');if(profile)paintProfile();try{const data=await api('profile');if(epoch!==identityVersion)return;if(avatarRevision!==avatarVersion&&profile)data.avatar_version=profile.avatar_version;profile=data;paintIdentity();paintProfile();q('#profile-form').inert=false;}finally{if(epoch===identityVersion)q('#profile-panel').removeAttribute('aria-busy');}}
 function paintProfile(){
@@ -127,10 +151,10 @@ q('#sessions').onclick=event=>{
 };
 q('#booking-form').onsubmit=event=>{event.preventDefault();busy(event.submitter,async()=>{try{const data=new FormData(event.target),guests=String(data.get('guests')||'').split(/[,，、\n]/).map(s=>s.trim()).filter(Boolean),count=Number(data.get('guest_count'));if(guests.length&&count)throw new Error('同行姓名和人数选择一种填写即可');await mutate({action:'enroll',day:q('#day').value,venue_id:selected.venue_id,session_id:selected.id,guests,guest_count:guests.length||count,onsite:selected.status==='ongoing',notify_group:data.get('notify_group')==='on'});q('#booking-dialog').close();}catch(error){q('#booking-error').textContent=error.message;}});};
 all('[data-close]').forEach(button=>button.onclick=()=>q('#'+button.dataset.close).close());
-q('#activity-filters').onsubmit=event=>{event.preventDefault();loadActivities().catch(error=>message(error.message));};q('#activities-more').onclick=()=>busy(q('#activities-more'),()=>loadActivities(true)).catch(error=>message(error.message));
+q('#activity-filters').onsubmit=event=>{event.preventDefault();loadActivities().catch(error=>message(error.message));};for(const [id,delta] of [['activities-prev',-1],['activities-next',1]])q('#'+id).onclick=()=>loadActivities(activityOffset+delta*recordPageSize).catch(error=>message(error.message));
 q('#activities').onclick=event=>{const button=event.target.closest('[data-cancel-record]');if(!button)return;const row=activityRows[Number(button.dataset.cancelRecord)];if(!row?.can_cancel||!confirm('取消 '+row.name+' 在 '+row.date+' '+row.start+' 的报名？'))return;busy(button,()=>mutate({action:row.guest_index?'cancel_guests':'cancel',day:row.date,venue_id:row.venue_id,session_id:row.session_id,guests:row.guest_index?[row.guest_name||row.name]:[]})).catch(error=>message(error.message));};
 q('#record-kinds').onclick=event=>{const button=event.target.closest('[data-record-kind]');if(!button)return;recordKind=button.dataset.recordKind;all('[data-record-kind]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));loadMatches().catch(error=>message(error.message));};
-q('#match-filters').onsubmit=event=>{event.preventDefault();loadMatches().catch(error=>message(error.message));};q('#matches-more').onclick=()=>busy(q('#matches-more'),()=>loadMatches(true)).catch(error=>message(error.message));
+q('#match-filters').onsubmit=event=>{event.preventDefault();loadMatches().catch(error=>message(error.message));};for(const [id,delta] of [['matches-prev',-1],['matches-next',1]])q('#'+id).onclick=()=>loadMatches(matchOffset+delta*recordPageSize).catch(error=>message(error.message));
 q('#profile-form').onsubmit=event=>{event.preventDefault();busy(event.submitter,async()=>{try{const f=new FormData(event.target);const result=await api('profile',{name:f.get('name'),gender:f.get('gender'),phone:f.get('phone'),level:f.get('level')?Number(f.get('level')):null,group_ids:f.getAll('group_ids').map(Number),show_level:f.has('show_level')});profile=result.profile;paintProfile();paintIdentity();q('#profile-error').textContent='';message(result.message,true);}catch(error){q('#profile-error').textContent=error.message;}});};
 q('#profile-requests').onclick=event=>{const button=event.target.closest('[data-cancel-profile]');if(!button)return;busy(button,async()=>{try{const result=await api('profile/cancel',{});profile=result.profile;paintProfile();message(result.message,true);}catch(error){message(error.message);}});};
 q('#avatar-file').onchange=async event=>{const input=event.target,file=input.files[0];if(!file)return;const epoch=identityVersion,revision=++avatarVersion;input.disabled=true;q('#avatar-status').textContent='正在保存头像…';try{if(file.size>4*1024*1024)throw new Error('头像请控制在4MB以内');const result=await api('avatar',await file.arrayBuffer(),true);if(epoch!==identityVersion||revision!==avatarVersion)return;profile.avatar_version=result.avatar_version;paintIdentity();q('#avatar-status').textContent='头像已更新';}catch(error){if(epoch===identityVersion&&revision===avatarVersion)q('#avatar-status').textContent=error.message;}finally{if(revision===avatarVersion){input.disabled=false;input.value='';}}};
@@ -139,6 +163,9 @@ q('#request-binding').onclick=()=>busy(q('#request-binding'),async()=>{try{const
 q('#copy-command').onclick=async()=>{try{await navigator.clipboard.writeText(q('#confirmation-command').textContent);q('#copy-command').textContent='已复制';}catch{const range=document.createRange();range.selectNodeContents(q('#confirmation-command'));const selection=getSelection();selection.removeAllRanges();selection.addRange(range);q('#recovery-error').textContent='已选中指令，请复制后发送。';}};
 q('#check-binding').onclick=()=>busy(q('#check-binding'),async()=>{try{const result=await api('account/status');if(!result.confirmed)throw new Error('尚未收到确认，请在群里由本人发送指令');q('#recovery-form').hidden=false;q('#binding-command').hidden=true;q('#recovery-error').textContent='';}catch(error){q('#recovery-error').textContent=error.message;}});
 q('#recovery-form').onsubmit=event=>{event.preventDefault();busy(event.submitter,async()=>{try{const data=new FormData(event.target);if(data.get('password')!==data.get('repeat'))throw new Error('两次输入的密码不一致');await api('account',{login:'',password:data.get('password')});event.target.reset();q('#recovery-form').hidden=true;await loadMember();message('密码已重设',true);}catch(error){q('#recovery-error').textContent=error.message;}});};
+function paintRecordPager(prefix,count,offset){q('#'+prefix+'-count').textContent=`共 ${count} 条`;q('#'+prefix+'-page').textContent=`${count?Math.floor(offset/recordPageSize)+1:0} / ${Math.ceil(count/recordPageSize)}`;q('#'+prefix+'-prev').disabled=offset===0;q('#'+prefix+'-next').disabled=offset+recordPageSize>=count;}
+q('.upload-avatar').onkeydown=event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();q('#avatar-file').click();}};
+installMemberLibrary();
 installMemberArchive();
 installDailyMedia();
 initialize();

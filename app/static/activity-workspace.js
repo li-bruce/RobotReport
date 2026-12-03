@@ -5,7 +5,7 @@ const activitySelection={month:'',day:'',venue:'',status:'',search:'',page:0};
 function localVenueOptions(selected,all=false){return (all?'<option value="">全部场地</option>':'')+state.venues.map(v=>`<option value="${attr(v.id)}"${String(v.id)===String(selected)?' selected':''}>${e(v.name)}${v.active?'':'（停用）'}</option>`).join('');}
 function installLocalVenuePicker(){
   if(!localVenueRoutes.includes(state.route))return;
-  $('.page-heading')?.insertAdjacentHTML('afterend',`<div class="local-venue-bar"><label for="page-venue">查看场地</label><select id="page-venue" class="control">${localVenueOptions(state.venueId)}</select></div>`);
+  if(!$('#page-venue'))$('.page-heading')?.insertAdjacentHTML('afterend',`<div class="local-venue-bar"><label for="page-venue">查看场地</label><select id="page-venue" class="control">${localVenueOptions(state.venueId)}</select></div>`);
   $('#page-venue')?.addEventListener('change',async ev=>{state.venueSelections[state.route]=ev.target.value;resetContext();await renderRoute();});
 }
 function activityChanged(){try{localStorage.setItem('robort-activity-changed',String(Date.now()));}catch{/* The current page still refreshes when browser storage is unavailable. */}}
@@ -22,7 +22,7 @@ async function activityCalendar(epoch,month=activitySelection.month||today().sli
   const result=await api(query('/api/activity/calendar',{month}));if(!isCurrent(epoch))return;
   state.page={month,calendar:result};activitySelection.month=month;
   const selected=activitySelection.day?.startsWith(month)?activitySelection.day:(today().startsWith(month)?today():month+'-01');
-  $('#main').innerHTML=head('报名日历','选日期，再查看各场地的场次与名单。',btn('刷新','activity-refresh')+btn('添加报名','registration-new','primary'))+
+  $('#main').innerHTML=head('报名日历','选日期，再查看各场地的场次与名单。',btn('添加报名','registration-new','primary'))+
     `<section class="panel"><div class="panel-head"><div class="actions">${btn('‹','calendar-prev','small','aria-label="上个月"')}<h2>${e(month.replace('-',' 年 '))} 月</h2>${btn('›','calendar-next','small','aria-label="下个月"')}</div><div class="actions"><label class="sr-only" for="calendar-month">选择月份</label><input id="calendar-month" type="month" class="control" value="${attr(month)}">${btn('本月','calendar-today','small')}</div></div><div id="activity-month-grid">${calendarGrid(result.days,month)}</div></section><div id="calendar-detail" class="calendar-detail"></div>`;
   $('#calendar-month').onchange=ev=>{if(ev.target.value)activityCalendar(++state.viewEpoch,ev.target.value).then(()=>$('#main').insertAdjacentHTML('afterbegin',sectionTabs('calendar'))).catch(showError);};
   await activityOpenDay(selected);
