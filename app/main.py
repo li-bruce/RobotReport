@@ -574,6 +574,12 @@ def _build_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
         from .activity_operations import ActivityOperations
         return ActivityOperations(ctx, clock).month(month)
 
+    @app.get('/api/activity/insights')
+    def activity_insights(month: str, venue_id: int | None = None, ctx=Depends(context)):
+        """Return anonymous monthly aggregates within the caller's activity scope."""
+        from .activity_operations import ActivityOperations
+        return ActivityOperations(ctx, clock).insights(month, venue_id)
+
     @app.get('/api/activity/day')
     def activity_day(date: str, ctx=Depends(context)):
         from .activity_operations import ActivityOperations

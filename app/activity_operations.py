@@ -121,6 +121,82 @@ class ActivityOperations:
                              'venues': metrics, 'events': events.get(day, []), 'event_count': len(events.get(day, []))})
         return {'month': month, 'venues': venues, 'days': days}
 
+    def insights(self, month, venue_id=None):
+        """Anonymous active bookings by activity date, within current admin scope.
+
+        People are primary bookers with an active guest_index=0 row, counted once
+        per session. Guests remain separate seat bookings, never inferred members.
+        This is a read-only summary; planned empty sessions are not materialized.
+        """
+        self.service.scope_context()
+        self.service.require_admin('activity.manage')
+        if not isinstance(month, str) or not re.fullmatch(r'\d{4}-\d{2}', month):
+            raise ValueError('月份格式为 YYYY-MM')
+        first = day_value(month + '-01')
+        if abs((first - self.clock().date()).days) > 3660:
+            raise ValueError('日历查询范围为前后10年')
+        day_count = calendar.monthrange(first.year, first.month)[1]
+        end = f'{month}-{day_count:02d}'
+        venues = self._venues(first.isoformat(), end)
+        if venue_id is not None:
+            self.service.venue(venue_id)
+            venues = [v for v in venues if v['id'] == venue_id]
+        allowed = {v['id']: v for v in venues}
+        current_day = self.clock().date().isoformat()
+        with connect(self.service.path) as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT r.user_id,r.guest_index,r.session_id,r.session_snapshot,s.date,s.venue_id,s.slot_key,s.start,s.end "
+                "FROM registrations r JOIN sessions s ON s.id=r.session_id "
+                "WHERE r.chat_id=? AND r.status='active' AND s.date BETWEEN ? AND ?",
+                (self.service.ctx.scope_id, first.isoformat(), end))
+                if r['venue_id'] in allowed
+                and (not allowed[r['venue_id']].get('deleted') or r['date'] <= current_day)
+                and self.service.allows_session(dict(r))]
+        # Ended activities retain booking-time history. Future bookings follow
+        # their current schedule, since a confirmed schedule edit moves them too.
+        for row in rows:
+            saved = row.pop('session_snapshot', '{}')
+            if row['date'] < current_day or (row['date'] == current_day and row['end'] <= self.clock().strftime('%H:%M')):
+                try:
+                    snapshot = json.loads(saved)
+                except (ValueError, TypeError):
+                    snapshot = {}
+                if isinstance(snapshot, dict):
+                    for field in ('start', 'end'):
+                        if re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', str(snapshot.get(field, ''))):
+                            row[field] = snapshot[field]
+        daily = {f'{month}-{number:02d}': {'date': f'{month}-{number:02d}', 'count': 0,
+                 'guest_count': 0, 'session_count': 0} for number in range(1, day_count + 1)}
+        people, sessions, time_groups, venue_counts = {}, {}, {}, {}
+        for row in rows:
+            daily[row['date']]['count'] += 1
+            daily[row['date']]['guest_count'] += row['guest_index'] > 0
+            sessions[row['session_id']] = row['date']
+            if row['guest_index'] == 0:
+                people.setdefault(row['user_id'], set()).add(row['session_id'])
+            key = (date.fromisoformat(row['date']).weekday(), row['start'], row['end'])
+            time_groups[key] = time_groups.get(key, 0) + 1
+            venue_counts[row['venue_id']] = venue_counts.get(row['venue_id'], 0) + 1
+        for day in sessions.values():
+            daily[day]['session_count'] += 1
+        frequency = [{'key': key, 'label': label, 'people': 0} for key, label in
+                     [('1', '1 场'), ('2-3', '2–3 场'), ('4-7', '4–7 场'), ('8+', '8 场及以上')]]
+        for session_ids in people.values():
+            count = len(session_ids)
+            frequency[0 if count == 1 else 1 if count <= 3 else 2 if count <= 7 else 3]['people'] += 1
+        peak = max(daily.values(), key=lambda row: row['count'])
+        return {'month': month, 'today': current_day, 'venue_id': venue_id,
+                'summary': {'registrations': len(rows), 'primary_people': len(people),
+                            'guest_registrations': sum(row['guest_index'] > 0 for row in rows),
+                            'sessions': len(sessions), 'active_days': sum(row['count'] > 0 for row in daily.values()),
+                            'peak_count': peak['count'], 'peak_date': peak['date'] if peak['count'] else None},
+                'daily': list(daily.values()), 'frequency': frequency,
+                'weekday_time': [{'weekday': key[0], 'start': key[1], 'end': key[2], 'count': value}
+                                 for key, value in sorted(time_groups.items(), key=lambda item: (item[0][1], item[0][2], item[0][0]))],
+                'venues': [{'venue_id': venue['id'], 'name': venue['name'],
+                            'deleted': bool(venue.get('deleted')), 'count': venue_counts.get(venue['id'], 0)}
+                           for venue in venues]}
+
     def _event_days(self, db, start, end, venues):
         result = {}
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='tour_events'").fetchone():

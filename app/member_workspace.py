@@ -111,9 +111,12 @@ class MemberWorkspace:
                 WHERE r.chat_id=? AND r.user_id=? AND r.guest_index=0 AND r.status='active' AND s.date>=? AND s.date<=?
                 GROUP BY s.date ORDER BY s.date''',(self.ctx.scope_id,self.ctx.actor,(self.clock().date()-timedelta(days=29)).isoformat(),self.clock().date().isoformat()))]
         stats=self.matches(limit=1)['statistics']
+        from .member_insights import activity_insights
+        insights=activity_insights(self.ctx,self.clock)
         # Expose only presentation data, never the administrative config object.
         return {'profile':self.profile(),'appearance':{'accent':theme.get('accent','#197661')},'summary':{'registrations':counts[0],'guests':counts[1] or 0,
                     'cancelled':counts[2] or 0,'played':stats['played'],'wins':stats['wins'],'losses':stats['losses'],'win_rate':stats['win_rate']},
+                'insights':insights,'match_insights':{'by_discipline':stats['by_discipline'],'sources':stats['sources']},
                 'trend':trend,'upcoming':sorted((row for row in rows if row['status']=='active' and row['phase']!='past'),key=lambda row:(row['date'],row['start']))[:8]}
 
     def save_avatar(self, content):

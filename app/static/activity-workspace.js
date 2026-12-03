@@ -1,6 +1,6 @@
 /* Date → venue → session. Rosters are fetched only when a session is opened. */
 'use strict';
-const localVenueRoutes=['dashboard','occupancies','holidays','daily','casual','stats','tournaments'];
+const localVenueRoutes=['dashboard','occupancies','holidays','daily','casual','tournaments'];
 const activitySelection={month:'',day:'',venue:'',status:'',search:'',page:0};
 function localVenueOptions(selected,all=false){return (all?'<option value="">全部场地</option>':'')+state.venues.map(v=>`<option value="${attr(v.id)}"${String(v.id)===String(selected)?' selected':''}>${e(v.name)}${v.active?'':'（停用）'}</option>`).join('');}
 function installLocalVenuePicker(){
@@ -116,3 +116,39 @@ document.addEventListener('click',async event=>{
 });
 window.addEventListener('storage',event=>{if(event.key==='robort-activity-changed')refreshActivityCalendar().catch(showError);});
 window.addEventListener('focus',()=>refreshActivityCalendar().catch(showError));
+
+let activityStatsMonth='';
+async function activityStats(epoch){
+  const month=activityStatsMonth||today().slice(0,7),venue=state.venueSelections.stats||'';
+  // Statistics filters must not change the current venue used by other pages.
+  const update=changes=>{if(changes.month)activityStatsMonth=changes.month;if('venue' in changes)state.venueSelections.stats=changes.venue;renderRoute().catch(showError);};
+  const heading=head('报名统计','',btn(`${icon('download')}导出记录`,'insight-export'));
+  $('#main').innerHTML=heading+`<section class="panel activity-insights" aria-busy="true"><div class="insight-heading"><h2>报名趋势</h2>${insightFilters(month,venue,state.venues)}</div><div class="insight-loading">${loading('正在汇总本月报名')}</div></section><div id="insight-alltime"></div>`;
+  $('#insight-month').onchange=ev=>{if(ev.target.value)update({month:ev.target.value});};
+  $('#insight-venue').onchange=ev=>update({venue:ev.target.value});
+  const [monthly,history]=await Promise.allSettled([api(query('/api/activity/insights',{month,venue_id:venue})),api(query('/api/stats',{venue_id:venue}))]);
+  if(!isCurrent(epoch))return;
+  let chart;
+  if(monthly.status==='fulfilled'){
+    const result=monthly.value;state.page.insights=result;
+    const choices=[...new Map([...state.venues,...result.venues].map(v=>[String(v.id??v.venue_id),v])).values()];
+    chart=renderActivityInsights(result,venue,choices);
+  }else chart=`<section class="panel activity-insights"><div class="insight-heading"><h2>报名趋势</h2>${insightFilters(month,venue,state.venues)}</div><div class="insight-request-error"><p role="alert">${e(monthly.reason.message||'本月统计暂时无法读取。')}</p>${btn('重新读取','refresh','small')}</div></section>`;
+  let table;
+  if(history.status==='fulfilled'){
+    const data=history.value,s=data.summary,members=asList(data.members);state.page.stats=data;
+    table=`<section class="panel insight-alltime"><div class="panel-head"><div><h2>全部日期 · 成员报名汇总</h2><p>全部日期，按所选场地汇总。</p></div></div><div class="insight-alltime-metrics"><span>报名记录 <strong>${nf(s.registrations)}</strong></span><span>有效人次 <strong>${nf(s.active)}</strong></span><span>取消人次 <strong>${nf(s.cancelled)}</strong></span><span>报名账号 <strong>${nf(s.members)}</strong></span></div>${members.length?`<div class="table-wrap"><table><thead><tr><th>成员</th><th>有效报名</th><th>取消报名</th><th>同行记录</th><th>参赛次数</th></tr></thead><tbody>${members.map(m=>`<tr><td><strong>${e(memberName(m))}</strong>${memberTags(m)}</td><td>${nf(m.active)}</td><td>${nf(m.cancelled)}</td><td>${nf(m.guests)}</td><td>${nf(m.participations)}</td></tr>`).join('')}</tbody></table></div>`:empty('暂无报名记录','添加报名后，这里会保留完整汇总。')}</section>`;
+  }else table=panel('全部日期 · 成员报名汇总',`<div class="panel-body"><p role="alert">${e(history.reason.message||'历史汇总暂时无法读取。')}</p>${btn('重新读取','refresh','small')}</div>`);
+  $('#main').innerHTML=heading+chart+table;
+  if(monthly.status==='fulfilled')bindActivityInsights(monthly.value,update);
+  else{$('#insight-month').onchange=ev=>{if(ev.target.value)update({month:ev.target.value});};$('#insight-venue').onchange=ev=>update({venue:ev.target.value});}
+  if(typeof enhanceMobileTables==='function')enhanceMobileTables();
+}
+async function exportActivityInsights(){
+  const venue=state.venueSelections.stats||'';
+  if(venue){await download(query('/api/registrations/export',{venue_id:venue}),`报名记录-场地${venue}-全部日期.csv`);return;}
+  const choices=[...new Map([...state.venues,...(state.page.insights?.venues||[])].map(v=>[String(v.id??v.venue_id),v])).values()];
+  openModal('导出报名记录',`<form id="insight-export-form">${selectfield('选择导出场地','venue_id',choices.map(v=>[v.id??v.venue_id,v.name]),'','required')}<p class="caption">导出该场地全部日期的记录，包含已取消报名。</p>${formFooter('下载 CSV')}</form>`);
+  bindForm('insight-export-form',async(data,form,epoch)=>{const id=data.get('venue_id');await download(query('/api/registrations/export',{venue_id:id}),`报名记录-场地${id}-全部日期.csv`);if(epoch===state.epoch)closeModal();});
+}
+document.addEventListener('click',event=>{if(event.target.closest('[data-action="insight-export"]'))exportActivityInsights().catch(showError);});

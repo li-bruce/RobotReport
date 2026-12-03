@@ -2,7 +2,7 @@
 const q=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const local=path=>globalThis.GatherClub?GatherClub.path(path):path;
-const views=new Set(['booking','activities','matches','media','profile']);
+const views=new Set(['overview','booking','activities','matches','media','profile']);
 let member=null,profile=null,overview=null,sessions=[],selected=null,onsite=false,identityVersion=0;
 let recordKind='',avatarVersion=0,activityOffset=0,matchOffset=0,activityCount=0,matchCount=0;
 const recordPageSize=20;
@@ -21,7 +21,7 @@ function showLogin(){identityVersion++;closeArchive();resetMemberLibrary();membe
 function loginMode(mode){all('[data-login-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.loginMode===mode)));q('#simple-login-form').hidden=mode!=='simple';q('#login-form').hidden=mode!=='password';}
 function passwordSetup(){q('#initial-password-form').reset();q('#member-panel').hidden=true;q('#login-panel').hidden=true;q('#password-setup-panel').hidden=false;q('#setup-note').textContent=member.name+'，设置密码后即可继续。';q('#setup-error').textContent='';q('#setup-login-label').hidden=!member.needs_login_name;const input=q('#initial-password-form').elements.login;input.disabled=!member.needs_login_name;input.required=member.needs_login_name;}
 async function initialize(){
-  const fragment=location.hash.slice(1);activeView=views.has(fragment)?fragment:(location.pathname.endsWith('/me')?'activities':'booking');
+  const fragment=location.hash.slice(1);activeView=views.has(fragment)?fragment:(location.pathname.endsWith('/me')?'overview':'booking');
   history.replaceState(null,'',location.pathname);message('正在读取…');
   try{await api('login-options');if(fragment&&!views.has(fragment))await api('exchange',{token:fragment});await loadMember();message('');}
   catch(error){showLogin();if(error.message.includes('使用密码'))loginMode('password');message(error.message.includes('请登录后继续')?'':error.message);}
@@ -32,7 +32,7 @@ async function loadMember(){
   const data=await api('overview');if(epoch!==identityVersion)return;overview=data;profile=data.profile;
   globalThis.GatherFrost?.setAccent(data.appearance?.accent);
   q('#login-panel').hidden=true;q('#password-setup-panel').hidden=true;q('#member-panel').hidden=false;
-  paintIdentity();paintSummary();paintTrend();
+  paintIdentity();paintMemberInsights();
   q('#day').min=member.today;const last=new Date(member.today+'T12:00:00');last.setDate(last.getDate()+366);q('#day').max=[last.getFullYear(),String(last.getMonth()+1).padStart(2,'0'),String(last.getDate()).padStart(2,'0')].join('-');q('#day').value=q('#day').value||member.today;
   await showView(activeView);
 }
@@ -43,33 +43,18 @@ function paintIdentity(){
   const avatar=profile?.avatar_version?`<img src="${esc(local('/member/avatar?v='+profile.avatar_version))}" alt="本人头像">`:esc((profile?.name||member.name).slice(0,1));
   q('#avatar').innerHTML=avatar;q('#profile-avatar').innerHTML=avatar;
 }
-function paintSummary(){
-  const s=overview.summary;const rows=[['报名记录',s.registrations,'含本人和同行'],['代报同行',s.guests,'人次'],['出赛记录',s.played,`${s.wins}胜 · ${s.losses}负`],['胜率',s.played?s.win_rate+'%':'—','已完成对局']];
-  q('#member-summary').innerHTML=rows.map(([name,value,note],i)=>`<div class="summary-stat"><span><i data-icon="${['calendar','users','trophy','chart'][i]}"></i>${name}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
-}
-function paintTrend(){
-  // Presentation only: retain the existing rolling window and server counts.
-  const counts=new Map(overview.trend.map(row=>[row.date,row.count]));
-  const rows=Array.from({length:30},(_,index)=>{
-    const day=new Date(member.today+'T12:00:00');day.setDate(day.getDate()-29+index);
-    const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
-    return {date,count:counts.get(date)||0};
+let personalInsights=null;
+function paintMemberInsights(){
+  if(!personalInsights)personalInsights=MemberInsights.install(q('#member-insights'),{
+    data:()=>overview,today:()=>member.today,view:showView,
+    history:day=>{const form=q('#activity-filters');form.elements.date_from.value=day;form.elements.date_to.value=day;form.elements.status.value='all';showView('activities');}
   });
-  const maximum=Math.max(1,...rows.map(row=>row.count)),total=rows.reduce((value,row)=>value+row.count,0);
-  const startDay=new Date(rows[0].date+'T12:00:00'),offset=(startDay.getDay()+6)%7;
-  const weeks=Math.ceil((offset+rows.length)/7),cells=Array.from({length:weeks*7},(_,index)=>{
-    const row=rows[index-offset];
-    if(!row)return '<span class="gs-trend-spacer" aria-hidden="true"></span>';
-    const level=row.count?Math.max(1,Math.ceil(row.count/maximum*4)):0;
-    return `<span class="gs-trend-day" tabindex="0" role="img" aria-label="${esc(row.date)}，${row.count}次" data-level="${level}"><i class="gs-trend-dot" aria-hidden="true"></i><span class="gs-trend-detail" aria-hidden="true">${esc(row.date)} · ${row.count}次</span></span>`;
-  }).join('');
-  const firstMonth=String(Number(rows[0].date.slice(5,7)))+'月',lastMonth=String(Number(rows[rows.length-1].date.slice(5,7)))+'月';
-  q('#trend').innerHTML=`<div class="gs-trend-overview"><strong>${total}<span>次</span></strong><span>${rows[0].date} — ${rows[rows.length-1].date}</span>${overview.trend.length?'':'<span class="trend-empty">近30天暂无报名记录</span>'}</div><div class="gs-trend-matrix"><div class="gs-trend-months" aria-hidden="true"><span>${firstMonth}</span>${lastMonth===firstMonth?'':`<span>${lastMonth}</span>`}</div><div class="gs-trend-grid">${cells}</div></div>`;
+  personalInsights.paint();
 }
 async function showView(view){
   if(!views.has(view))return;activeView=view;resetMemberLibrary(false);all('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==view);all('[data-view]').forEach(el=>el.setAttribute('aria-current',el.dataset.view===view?'page':'false'));
   history.replaceState(null,'',location.pathname+'#'+view);
-  try{if(view==='booking')await loadSessions();else if(view==='activities')await loadActivities();else if(view==='matches')await loadMatches();else if(view==='media')await loadMemberLibrary();else await loadProfile();}catch(error){message(error.message);}
+  try{if(view==='overview')paintMemberInsights();else if(view==='booking')await loadSessions();else if(view==='activities')await loadActivities();else if(view==='matches')await loadMatches();else if(view==='media')await loadMemberLibrary();else await loadProfile();}catch(error){message(error.message);}
 }
 async function loadSessions(){
   const epoch=identityVersion,version=++bookingVersion;q('#sessions').setAttribute('aria-busy','true');q('#sessions').inert=true;
@@ -94,7 +79,7 @@ async function mutate(data){
     const result=await api('enrollments',{...data,request_id:pendingAction.id});if(epoch!==identityVersion)return;
     pendingAction=null;sessions=result.sessions;renderSessions();message(result.message,true);
     if(activeView==='activities')await loadActivities();
-    overview=await api('overview');if(epoch===identityVersion){profile=overview.profile;paintIdentity();paintSummary();paintTrend();}
+    overview=await api('overview');if(epoch===identityVersion){profile=overview.profile;paintIdentity();paintMemberInsights();}
   }finally{if(epoch===identityVersion){mutating=false;q('#sessions').inert=false;q('#filters').inert=false;}}
 }
 function params(form){const values=new URLSearchParams();for(const [key,value] of new FormData(form))if(value)values.set(key,value);return values;}

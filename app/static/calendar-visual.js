@@ -42,41 +42,75 @@ function activitySeatModel(day){
   return {total,booked,overflow,venues:[...venues.values()].filter(v=>v.columns)};
 }
 
-/** One horizontal rectangle per occupied/vacant range; never wrap a session.
- * x/y are local cell coordinates, with the first session nearest the baseline.
+/** Allocate compact columns without stretching a sparse schedule across a card.
+ * Small venues finish receiving columns first; larger quotas continue within
+ * their own session rows. Very narrow cards wrap venue groups as whole bands.
  */
-function activitySeatRange(start,count,xPitch,yPitch,y){
-  if(!count)return '';
-  const n=value=>Number(value.toFixed(4));
-  return `M${n(start*xPitch)} ${n(y)}h${n(count*xPitch)}v${n(yPitch)}h${n(-count*xPitch)}z`;
+function activitySeatLayout(model,width){
+  const pitch=width<65?3.6:4.2,gap=pitch/2;
+  const perBand=Math.max(1,Math.floor((width+gap)/(pitch*3+gap)));
+  const venues=[];let rows=0;
+  for(let offset=0;offset<model.venues.length;offset+=perBand){
+    const band=model.venues.slice(offset,offset+perBand),available=Math.max(band.length,Math.floor((width-gap*(band.length-1))/pitch));
+    const columns=band.map(()=>1);let left=available-band.length;
+    while(left>0){let assigned=false;
+      for(let i=0;i<band.length&&left;i++)if(columns[i]<band[i].columns){columns[i]++;left--;assigned=true;}
+      if(!assigned)break;
+    }
+    let x=0,bandRows=0;
+    band.forEach((venue,i)=>{
+      let bottom=rows;
+      const sessions=venue.sessions.map(session=>{
+        const count=Math.max(1,Math.ceil(session.capacity/columns[i]));
+        const placed={...session,bottom,rows:count};bottom+=count;return placed;
+      });
+      bandRows=Math.max(bandRows,bottom-rows);
+      venues.push({...venue,columns:columns[i],x,band:offset/perBand,sessions});
+      x+=columns[i]*pitch+gap;
+    });
+    rows+=bandRows;
+  }
+  return {pitch,gap,rows,columns:Math.max(1,Math.floor(width/pitch)),venues};
 }
 
-/** Venues share a horizontal grid, sessions share a vertical pitch.
- * Width can increase spacing or enable horizontal scrolling, but never changes
- * quotas/row count. The top neutral reference row is decorative, not capacity.
+/** Clip a seat range to grid rectangles, with no per-seat DOM or fake padding.
+ * Each session starts at its own bottom row; wrapped rows cannot borrow seats
+ * from another session. At most three rectangles cover any contiguous range.
+ */
+function activitySeatRange(start,count,columns,pitch,totalRows,bottom=0){
+  if(!count)return '';
+  const n=value=>Number(value.toFixed(4));
+  const rect=(x,row,w,h=1)=>`M${n(x*pitch)} ${n((totalRows-bottom-row-h+1)*pitch)}h${n(w*pitch)}v${n(h*pitch)}h${n(-w*pitch)}z`;
+  let row=Math.floor(start/columns),column=start%columns,path='';
+  if(column){const size=Math.min(count,columns-column);path+=rect(column,row,size);count-=size;row++;}
+  const full=Math.floor(count/columns);
+  if(full){path+=rect(0,row,columns,full);count-=full*columns;row+=full;}
+  if(count)path+=rect(0,row,count);
+  return path;
+}
+
+/** Render actual quotas at a bounded dot pitch. A large session gains compact
+ * continuation rows instead of a wide scrollbar or unreadably tiny dots.
+ * The single neutral top row is decorative and excluded from seat counts.
  */
 function activitySeatSVG(model,width,id){
   if(!model.total)return '';
-  const gap=6,yPitch=5,columns=model.venues.reduce((n,v)=>n+v.columns,0),gaps=gap*(model.venues.length-1);
-  const drawingWidth=Math.max(width,columns*4.5+gaps),xPitch=(drawingWidth-gaps)/columns;
-  const rows=Math.max(...model.venues.map(v=>v.sessions.length)),height=(rows+1)*yPitch,dot=2.8;
-  const groups=[];let x=0;
-  model.venues.forEach((venue,index)=>{
-    const key=`${id}-v${index}`,venueWidth=venue.columns*xPitch;
-    const defs=`<pattern id="${key}-points" width="${xPitch}" height="${yPitch}" patternUnits="userSpaceOnUse"><rect x="${(xPitch-dot)/2}" y="${(yPitch-dot)/2}" width="${dot}" height="${dot}" rx=".65" fill="white"/></pattern><mask id="${key}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${venueWidth}" height="${height}"><rect width="${venueWidth}" height="${height}" fill="url(#${key}-points)"/></mask>`+
-      ['formal','reserve'].map(kind=>`<linearGradient id="${key}-${kind}" gradientUnits="userSpaceOnUse" x1="0" x2="${venueWidth}"><stop stop-color="var(--seat-${kind})"/><stop offset="1" stop-color="var(--seat-${kind}-end)"/></linearGradient>`).join('');
-    const sessions=venue.sessions.map((session,i)=>{
-      const y=(rows-i)*yPitch;
+  const layout=activitySeatLayout(model,width),{pitch,rows}=layout,height=(rows+1)*pitch,dot=width<65?2.3:2.8;
+  const pattern=(key)=>`<pattern id="${key}-points" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse"><rect x="${(pitch-dot)/2}" y="${(pitch-dot)/2}" width="${dot}" height="${dot}" rx=".6" fill="white"/></pattern><mask id="${key}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="url(#${key}-points)"/></mask>`;
+  const groups=layout.venues.map((venue,index)=>{
+    const key=`${id}-v${index}`,venueWidth=venue.columns*pitch;
+    const defs=pattern(key)+['formal','reserve'].map(kind=>`<linearGradient id="${key}-${kind}" gradientUnits="userSpaceOnUse" x1="0" x2="${venueWidth}"><stop stop-color="var(--seat-${kind})"/><stop offset="1" stop-color="var(--seat-${kind}-end)"/></linearGradient>`).join('');
+    const sessions=venue.sessions.map(session=>{
       const paths=session.ranges.map(range=>{
-        const paint=(start,count,state)=>count?`<path class="gs-seat-range ${state}" data-kind="${range.kind}" data-seats="${count}" d="${activitySeatRange(start,count,xPitch,yPitch,y)}" fill="url(#${key}-${range.kind})"><title>${e(range.label)}</title></path>`:'';
+        const paint=(start,count,state)=>count?`<path class="gs-seat-range ${state}" data-kind="${range.kind}" data-seats="${count}" d="${activitySeatRange(start,count,venue.columns,pitch,rows,session.bottom)}" fill="url(#${key}-${range.kind})"><title>${e(range.label)}</title></path>`:'';
         return paint(range.start,range.filled,'booked')+paint(range.start+range.filled,range.capacity-range.filled,'vacant');
       }).join('');
-      return `<g class="gs-seat-session" data-session-id="${attr(session.id)}" data-capacity="${session.capacity}" data-y="${y}">${paths}</g>`;
+      return `<g class="gs-seat-session" data-session-id="${attr(session.id)}" data-capacity="${session.capacity}" data-bottom="${session.bottom}" data-rows="${session.rows}">${paths}</g>`;
     }).join('');
-    groups.push(`<g class="gs-seat-venue" data-venue-id="${attr(venue.id)}" data-columns="${venue.columns}" transform="translate(${x} 0)"><title>${e(venue.name||'场地')}</title><defs>${defs}</defs><g mask="url(#${key}-mask)"><path class="gs-seat-reference" data-role="reference" d="${activitySeatRange(0,venue.columns,xPitch,yPitch,0)}"/><g class="gs-seat-sessions">${sessions}</g></g></g>`);
-    x+=venueWidth+gap;
-  });
-  return `<svg class="gs-seat-svg" viewBox="0 0 ${drawingWidth} ${height}" width="${drawingWidth}" height="${height}" data-columns="${columns}" data-rows="${rows}" data-reference-rows="1" data-x-pitch="${xPitch}" data-y-pitch="${yPitch}" data-dot-size="${dot}" aria-hidden="true">${groups.join('')}</svg>`;
+    return `<g class="gs-seat-venue" data-venue-id="${attr(venue.id)}" data-columns="${venue.columns}" data-band="${venue.band}" transform="translate(${venue.x} 0)"><title>${e(venue.name||'场地')}</title><defs>${defs}</defs><g mask="url(#${key}-mask)">${sessions}</g></g>`;
+  }).join('');
+  const reference=`<defs>${pattern(id)}</defs><path class="gs-seat-reference" data-role="reference" d="M0 0h${layout.columns*pitch}v${pitch}H0z" mask="url(#${id}-mask)"/>`;
+  return `<svg class="gs-seat-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" data-columns="${layout.columns}" data-rows="${rows}" data-reference-rows="1" data-x-pitch="${pitch}" data-y-pitch="${pitch}" data-dot-size="${dot}" aria-hidden="true">${reference}${groups}</svg>`;
 }
 
 function activitySeatMatrix(day,date){
