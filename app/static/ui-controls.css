@@ -233,20 +233,30 @@ input[type=file]:hover::file-selector-button {background:var(--gs-hover)}
 .visual-calendar .calendar-day.is-empty .calendar-enrollment strong {color:var(--gs-muted);font-weight:400}
 /* A seat belongs to the calendar card itself: no backing, frame or reserve outline.
  * Hue encodes quota type. Opacity encodes occupied versus unoccupied seats. */
-.calendar-seat-footer {
-  --seat-formal:var(--gs-accent);
-  --seat-reserve:color-mix(in srgb,var(--gs-warning) 86%,var(--gs-accent));
-  --seat-transition:color-mix(in srgb,var(--seat-formal) 50%,var(--seat-reserve));
-  display:block;min-width:0;width:100%;margin-top:auto;
+/* Shared category colors keep the legend and seats in sync across themes. */
+.calendar-legend,.calendar-seat-footer {
+  --seat-formal:color-mix(in srgb,var(--gs-accent) 30%,#1688ef);
+  --seat-formal-end:color-mix(in srgb,var(--gs-accent) 20%,#13b1ba);
+  --seat-reserve:#f28a39;
+  --seat-reserve-end:#ef6269;
 }
-.gs-seat-matrix {display:block;width:100%;min-width:0;max-height:96px;overflow-x:hidden;overflow-y:auto;padding:0;margin:0;background:none;border:0;box-shadow:none;border-radius:0;scrollbar-width:thin}
+[data-theme=dark] :is(.calendar-legend,.calendar-seat-footer) {
+  --seat-formal:color-mix(in srgb,var(--gs-accent) 25%,#50a6ff);
+  --seat-formal-end:#39c5c6;
+  --seat-reserve:#ffad58;
+  --seat-reserve-end:#ff7d82;
+}
+.calendar-seat-footer {display:block;min-width:0;width:100%;margin-top:auto}
+.gs-seat-matrix {display:block;width:100%;min-width:0;max-height:96px;overflow:auto;padding:0;margin:0;background:none;border:0;box-shadow:none;border-radius:0;scrollbar-width:thin}
 .gs-seat-matrix.is-empty {height:0;min-height:0}
-.gs-seat-svg {display:block;max-width:100%;overflow:visible}
+.gs-seat-svg {display:block;max-width:none;overflow:hidden}
 .gs-seat-range.booked {opacity:1}
-.gs-seat-range.vacant {opacity:.16}
-[data-theme=dark] .gs-seat-range.vacant {opacity:.18}
-.calendar-legend .matrix-key {display:inline-block;width:7px;height:7px;border-radius:1px;background:var(--gs-accent);box-shadow:none}
-.calendar-legend .matrix-key.reserve {background:color-mix(in srgb,var(--gs-warning) 86%,var(--gs-accent))}
+.gs-seat-range.vacant {opacity:.17}
+.gs-seat-reference {fill:var(--gs-muted);opacity:.12}
+[data-theme=dark] .gs-seat-range.vacant {opacity:.2}
+[data-theme=dark] .gs-seat-reference {opacity:.16}
+.calendar-legend .matrix-key {display:inline-block;width:7px;height:7px;border-radius:1px;background:var(--seat-formal);box-shadow:none}
+.calendar-legend .matrix-key.reserve {background:var(--seat-reserve)}
 .matrix-key-caption {color:var(--gs-muted)}
 @media(forced-colors:active) {
   .gs-seat-range {fill:CanvasText}

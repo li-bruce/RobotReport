@@ -19,65 +19,64 @@ function activityVenueDescription(venue){
   return `${base}，正式 ${num(venue.formal_count)} / ${num(venue.formal_capacity)}，替补 ${num(venue.substitute_count)} / ${num(venue.substitute_capacity)}${num(venue.waiting_count)?`，候补 ${num(venue.waiting_count)}`:''}`;
 }
 
-/** One configured seat is one point; waiting people never manufacture seats.
- * Keep each session separate before joining the formal and reserve color bands:
- * a full session must not borrow empty points from a different session.
+/** Group true seat quotas by venue and session. Waiting entries never add seats.
+ * Every session owns its row, even when another session has unused capacity.
  */
 function activitySeatModel(day){
   const count=value=>Math.max(0,Math.floor(num(value)));
-  const source=Array.isArray(day.seat_blocks)?day.seat_blocks:
-    (day.venues||[]).filter(v=>v.formal_capacity!=null&&v.substitute_capacity!=null).map(v=>({...v,venue_name:v.name}));
-  const blocks=[...source].sort((a,b)=>String(a.venue_id).localeCompare(String(b.venue_id),'en',{numeric:true})||String(a.start||'').localeCompare(String(b.start||''))||String(a.session_id||'').localeCompare(String(b.session_id||'')));
-  const ranges=[];let total=0,booked=0,overflow=0;
-  for(const kind of ['formal','substitute'])for(const block of blocks){
-    const capacity=count(block[kind+'_capacity']),people=count(block[kind+'_count']);
-    const filled=Math.min(capacity,people);
-    overflow+=Math.max(0,people-capacity);
-    if(!capacity)continue;
-    const label=`${block.venue_name||block.name||'场地'}${block.session_id?' · '+block.name:''}${block.start?' '+block.start+'–'+block.end:''}：${kind==='formal'?'正式':'替补'} ${people} / ${capacity}`;
-    ranges.push({kind:kind==='formal'?'formal':'reserve',start:total,capacity,filled,label});
-    total+=capacity;booked+=filled;
+  // Aggregate-only legacy responses cannot identify session rows reliably.
+  const blocks=[...(day.seat_blocks||[])].sort((a,b)=>String(a.venue_id).localeCompare(String(b.venue_id),'en',{numeric:true})||String(a.start||'').localeCompare(String(b.start||''))||String(a.session_id||'').localeCompare(String(b.session_id||''),'en',{numeric:true}));
+  const venues=new Map();let total=0,booked=0,overflow=0;
+  for(const block of blocks){
+    const key=String(block.venue_id),venue=venues.get(key)||{id:key,name:block.venue_name,columns:0,sessions:[]};
+    const session={id:String(block.session_id),label:`${block.venue_name||'场地'} · ${block.name||'场次'}${block.start?' '+block.start+'–'+block.end:''}`,capacity:0,ranges:[]};
+    for(const kind of ['formal','substitute']){
+      const capacity=count(block[kind+'_capacity']),people=count(block[kind+'_count']),filled=Math.min(capacity,people);
+      overflow+=Math.max(0,people-capacity);
+      if(capacity)session.ranges.push({kind:kind==='formal'?'formal':'reserve',start:session.capacity,capacity,filled,label:`${session.label}：${kind==='formal'?'正式':'替补'} ${people} / ${capacity}`});
+      session.capacity+=capacity;total+=capacity;booked+=filled;
+    }
+    // Zero-quota sessions retain a blank row when the venue has other seats.
+    venue.columns=Math.max(venue.columns,session.capacity);venue.sessions.push(session);venues.set(key,venue);
   }
-  return {total,booked,overflow,ranges};
+  return {total,booked,overflow,venues:[...venues.values()].filter(v=>v.columns)};
 }
 
-/** Clip a contiguous seat range to at most three grid rectangles, not N DOM nodes.
- * Index zero begins at the bottom left; incomplete rows have no padding points.
+/** One horizontal rectangle per occupied/vacant range; never wrap a session.
+ * x/y are local cell coordinates, with the first session nearest the baseline.
  */
-function activitySeatRange(start,count,columns,pitch,rows){
+function activitySeatRange(start,count,xPitch,yPitch,y){
   if(!count)return '';
-  const rect=(column,row,width,height=1)=>{
-    const n=value=>Number(value.toFixed(4));
-    return `M${n(column*pitch)} ${n((rows-row-height)*pitch)}h${n(width*pitch)}v${n(height*pitch)}h${n(-width*pitch)}z`;
-  };
-  let row=Math.floor(start/columns),column=start%columns,path='';
-  if(column){const length=Math.min(count,columns-column);path+=rect(column,row,length);count-=length;row++;}
-  const full=Math.floor(count/columns);
-  if(full){path+=rect(0,row,columns,full);count-=full*columns;row+=full;}
-  if(count)path+=rect(0,row,count);
-  return path;
+  const n=value=>Number(value.toFixed(4));
+  return `M${n(start*xPitch)} ${n(y)}h${n(count*xPitch)}v${n(yPitch)}h${n(-count*xPitch)}z`;
 }
 
-/** Actual capacity decides point count/row count. Width only decides wrapping.
- * SVG patterns draw each seat without allocating one element per point; large
- * schedules retain exact counts and use a bounded, scrollable visual area.
+/** Venues share a horizontal grid, sessions share a vertical pitch.
+ * Width can increase spacing or enable horizontal scrolling, but never changes
+ * quotas/row count. The top neutral reference row is decorative, not capacity.
  */
 function activitySeatSVG(model,width,id){
   if(!model.total)return '';
-  const columns=Math.max(1,Math.floor(width/4.5));
-  const pitch=width/columns,rows=Math.ceil(model.total/columns),height=rows*pitch;
-  const dot=Math.min(width<65?2.4:3,pitch-1),offset=(pitch-dot)/2;
-  const defs=['formal','reserve'].map(kind=>{
-    const stops=kind==='formal'?['var(--seat-formal)','var(--seat-transition)']:['var(--seat-transition)','var(--seat-reserve)'];
-    return `<linearGradient id="${id}-${kind}-color" gradientUnits="userSpaceOnUse" x1="0" x2="${width}"><stop stop-color="${stops[0]}"/><stop offset="1" stop-color="${stops[1]}"/></linearGradient>`;
-  }).join('')+`<pattern id="${id}-points" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse"><rect x="${offset}" y="${offset}" width="${dot}" height="${dot}" rx=".55" fill="white"/></pattern><mask id="${id}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="url(#${id}-points)"/></mask>`;
-  const paths=model.ranges.map(range=>{
-    const filled=activitySeatRange(range.start,range.filled,columns,pitch,rows);
-    const vacant=activitySeatRange(range.start+range.filled,range.capacity-range.filled,columns,pitch,rows);
-    const paint=(d,state,seats)=>d?`<path class="gs-seat-range ${state}" data-kind="${range.kind}" data-seats="${seats}" d="${d}" fill="url(#${id}-${range.kind}-color)"><title>${e(range.label)}</title></path>`:'';
-    return paint(filled,'booked',range.filled)+paint(vacant,'vacant',range.capacity-range.filled);
-  }).join('');
-  return `<svg class="gs-seat-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" data-columns="${columns}" data-rows="${rows}" data-dot-size="${dot}" aria-hidden="true"><defs>${defs}</defs><g mask="url(#${id}-mask)">${paths}</g></svg>`;
+  const gap=6,yPitch=5,columns=model.venues.reduce((n,v)=>n+v.columns,0),gaps=gap*(model.venues.length-1);
+  const drawingWidth=Math.max(width,columns*4.5+gaps),xPitch=(drawingWidth-gaps)/columns;
+  const rows=Math.max(...model.venues.map(v=>v.sessions.length)),height=(rows+1)*yPitch,dot=2.8;
+  const groups=[];let x=0;
+  model.venues.forEach((venue,index)=>{
+    const key=`${id}-v${index}`,venueWidth=venue.columns*xPitch;
+    const defs=`<pattern id="${key}-points" width="${xPitch}" height="${yPitch}" patternUnits="userSpaceOnUse"><rect x="${(xPitch-dot)/2}" y="${(yPitch-dot)/2}" width="${dot}" height="${dot}" rx=".65" fill="white"/></pattern><mask id="${key}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${venueWidth}" height="${height}"><rect width="${venueWidth}" height="${height}" fill="url(#${key}-points)"/></mask>`+
+      ['formal','reserve'].map(kind=>`<linearGradient id="${key}-${kind}" gradientUnits="userSpaceOnUse" x1="0" x2="${venueWidth}"><stop stop-color="var(--seat-${kind})"/><stop offset="1" stop-color="var(--seat-${kind}-end)"/></linearGradient>`).join('');
+    const sessions=venue.sessions.map((session,i)=>{
+      const y=(rows-i)*yPitch;
+      const paths=session.ranges.map(range=>{
+        const paint=(start,count,state)=>count?`<path class="gs-seat-range ${state}" data-kind="${range.kind}" data-seats="${count}" d="${activitySeatRange(start,count,xPitch,yPitch,y)}" fill="url(#${key}-${range.kind})"><title>${e(range.label)}</title></path>`:'';
+        return paint(range.start,range.filled,'booked')+paint(range.start+range.filled,range.capacity-range.filled,'vacant');
+      }).join('');
+      return `<g class="gs-seat-session" data-session-id="${attr(session.id)}" data-capacity="${session.capacity}" data-y="${y}">${paths}</g>`;
+    }).join('');
+    groups.push(`<g class="gs-seat-venue" data-venue-id="${attr(venue.id)}" data-columns="${venue.columns}" transform="translate(${x} 0)"><title>${e(venue.name||'场地')}</title><defs>${defs}</defs><g mask="url(#${key}-mask)"><path class="gs-seat-reference" data-role="reference" d="${activitySeatRange(0,venue.columns,xPitch,yPitch,0)}"/><g class="gs-seat-sessions">${sessions}</g></g></g>`);
+    x+=venueWidth+gap;
+  });
+  return `<svg class="gs-seat-svg" viewBox="0 0 ${drawingWidth} ${height}" width="${drawingWidth}" height="${height}" data-columns="${columns}" data-rows="${rows}" data-reference-rows="1" data-x-pitch="${xPitch}" data-y-pitch="${yPitch}" data-dot-size="${dot}" aria-hidden="true">${groups.join('')}</svg>`;
 }
 
 function activitySeatMatrix(day,date){
