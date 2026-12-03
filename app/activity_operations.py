@@ -71,10 +71,23 @@ class ActivityOperations:
                 rows = [s for venue in venues if not venue.get('deleted') or day <= self.clock().date().isoformat()
                         for s in self.service._sessions(db, day, venue)]
                 labels = [date_info(db, v['id'], day) for v in venues]
-                metrics = [{'venue_id': v['id'], 'name': v['name'],
-                            'session_count': sum(s['venue_id'] == v['id'] for s in rows),
-                            'registration_count': sum(s['count'] for s in rows if s['venue_id'] == v['id'])}
-                           for v in venues if any(s['venue_id'] == v['id'] for s in rows)]
+                # Group the already scoped sessions once; each venue's matrix uses
+                # the same queue categories and combined capacity as the day totals.
+                venue_rows = {}
+                for session in rows:
+                    venue_rows.setdefault(session['venue_id'], []).append(session)
+                metrics = []
+                for venue in venues:
+                    sessions = venue_rows.get(venue['id'], [])
+                    if not sessions:
+                        continue
+                    metrics.append({'venue_id': venue['id'], 'name': venue['name'],
+                                    'session_count': len(sessions),
+                                    'registration_count': sum(s['count'] for s in sessions),
+                                    'capacity': sum(s['capacity'] + s['substitute_capacity'] for s in sessions),
+                                    'formal_count': sum(s['formal_count'] for s in sessions),
+                                    'substitute_count': sum(s['substitute_count'] for s in sessions),
+                                    'waiting_count': sum(s['waitlist_count'] for s in sessions)})
                 days.append({'date': day, 'session_count': len(rows),
                              'venue_count': len({s['venue_id'] for s in rows}),
                              'registration_count': sum(s['count'] for s in rows),

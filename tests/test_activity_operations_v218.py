@@ -102,6 +102,49 @@ class ActivityOperationsTests(CoreFixture):
         self.assertEqual((day['venue_count'],day['session_count'],day['registration_count']),(2,4,1))
         self.assertNotIn('sessions',day)
 
+    def test_http_calendar_partitions_queue_counts_and_capacity_by_venue(self):
+        day = '2026-10-13'
+        second = self.service.save_venue({'name': '二号场'})['id']
+        empty = self.service.save_venue({'name': '空场'})['id']
+        self.service.save_slots(1, [
+            {'name': '第一场', 'weekdays': [1], 'start': '17:00', 'end': '18:00',
+             'capacity': 1, 'substitute_capacity': 1},
+            {'name': '第二场', 'weekdays': [1], 'start': '18:00', 'end': '19:00',
+             'capacity': 2, 'substitute_capacity': 0}])
+        for venue_id, capacity, reserve in ((second, 2, 1), (empty, 3, 2)):
+            self.service.save_slots(venue_id, [
+                {'name': '第一场', 'weekdays': [1], 'start': '17:00', 'end': '18:00',
+                 'capacity': capacity, 'substitute_capacity': reserve}])
+        first, later = self.service.sessions(day)
+        for user in ('1', '2', '3'):
+            self.service.enroll(user, '球友' + user, day=day, session_id=first['id'])
+        self.service.enroll('4', '球友4', day=day, session_id=later['id'])
+        for user in ('5', '6', '9'):
+            self.service.enroll(user, '球友' + user, day=day, venue_id=second)
+        self.service.cancel('9', day=day, venue_id=second)
+
+        app = create_app(self.temp.name, TOKEN, clock=self.clock, start_scheduler=False)
+        with TestClient(app) as client:
+            client.headers['Authorization'] = 'Bearer ' + TOKEN
+            response = client.get('/api/activity/calendar?month=2026-10')
+            self.assertEqual(response.status_code, 200)
+            result = next(row for row in response.json()['days'] if row['date'] == day)
+        metrics = {venue['venue_id']: venue for venue in result['venues']}
+        fields = ('session_count', 'registration_count', 'capacity', 'formal_count',
+                  'substitute_count', 'waiting_count')
+        expected = {1: (2, 4, 4, 2, 1, 1), second: (1, 2, 3, 2, 0, 0),
+                    empty: (1, 0, 5, 0, 0, 0)}
+        self.assertEqual(set(metrics), set(expected))
+        for venue_id, values in expected.items():
+            with self.subTest(venue_id=venue_id):
+                self.assertEqual(tuple(metrics[venue_id][key] for key in fields), values)
+                self.assertNotIn('sessions', metrics[venue_id])
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertEqual(result[field], sum(row[field] for row in metrics.values()))
+        self.assertNotIn('user_id', str(result))
+        self.assertNotIn('球友', str(result))
+
     def test_large_day_has_all_sessions_but_month_payload_stays_compact(self):
         rules=[]
         for i in range(40):

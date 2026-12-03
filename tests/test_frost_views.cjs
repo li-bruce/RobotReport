@@ -21,6 +21,40 @@ const calendar=context.activityCalendarGrid([{date:'2026-12-02',registration_cou
 assert.equal((calendar.match(/data-action="day-open"/g)||[]).length,31);
 assert.ok(calendar.includes('正式 3，替补 1'));
 assert.ok(calendar.includes('data-date="2026-12-02"'));
+// Capacity matrix semantics: exact data remains readable; a bounded miniature
+// may compress large capacities but must never invent venue-level allocations.
+const venue=(id,formal=2,reserve=1,capacity=8)=>({venue_id:id,name:`场地${id}`,formal_count:formal,substitute_count:reserve,capacity,registration_count:formal+reserve,session_count:2,waiting_count:0});
+const groups=context.activityMatrixGroups(20,10,80,[venue(9),venue(3),venue(1),venue(6),venue(2),venue(4)]);
+assert.deepEqual(Array.from(groups,g=>g.name),['场地1','场地2','场地3','其他 3 个场地']);
+assert.equal(groups[3].formal,6);assert.equal(groups[3].reserve,3);assert.equal(groups[3].capacity,24);
+assert.equal(context.activityVenueTone(3),context.activityMatrixGroups(2,1,8,[venue(3)])[0].tone);
+assert.equal(context.activityMatrixGroups(8,2,20,[{venue_id:1,name:'旧接口',registration_count:10}]).length,1);
+for(const values of [[0,0,0],[0,0,24],[3,0,12],[10,2,12],[1000,1,1001],[100,8,24]]){
+  const [formal,reserve,capacity]=values;
+  for(const size of [36,48,72,144]){
+    const bins=context.activityMatrixBins({formal,reserve,capacity},size);
+    assert.equal(bins.reduce((a,b)=>a+b),size);
+    assert.ok(bins.every(n=>Number.isInteger(n)&&n>=0));
+    assert.equal(bins[0]>0,formal>0);assert.equal(bins[1]>0,reserve>0);
+    if(formal+reserve>=Math.max(capacity,1))assert.equal(bins[2],0);
+  }
+}
+for(const count of [0,1,2,3,4,5,40]){
+  const list=Array.from({length:count},(_,i)=>venue(i+1));
+  const matrix=context.activityDots(count*2,count,count*8,list,0);
+  assert.equal((matrix.match(/class="gs-matrix-dot"/g)||[]).length,144);
+  assert.equal((matrix.match(/class="gs-matrix-zone"/g)||[]).length,Math.min(Math.max(count,1),4));
+}
+const emptyMatrix=context.activityDots(0,0,12,[venue(1,0,0,12)]);
+assert.ok(!emptyMatrix.includes('data-state="formal"')&&!emptyMatrix.includes('data-state="reserve"'));
+const unsafe=venue(2);unsafe.name='<img src=x onerror=alert(1)>';unsafe.waiting_count=3;
+const matrixCalendar=context.activityCalendarGrid([{date:'2026-12-02',registration_count:6,formal_count:2,substitute_count:1,waiting_count:3,capacity:8,session_count:2,venue_count:1,venues:[unsafe]}],'2026-12');
+assert.ok(matrixCalendar.includes('候补 3'));
+assert.ok(matrixCalendar.includes('未报名名额 5'));
+assert.ok(matrixCalendar.includes('&lt;img'));
+assert.ok(!matrixCalendar.includes('<img src=x'));
+assert.ok(/aria-label="[^"\n]*正式 2，替补 1，未报名名额 5，候补 3/.test(matrixCalendar));
+
 for(const name of ['index','member','register','platform','guide','guide-admin','enroll']) {
   const html=fs.readFileSync(path.join(root,'app/static',name+'.html'),'utf8');
   assert.equal((html.match(/\/static\/frost\.css/g)||[]).length,1,name);
