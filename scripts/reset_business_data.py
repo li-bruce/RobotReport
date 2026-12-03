@@ -31,7 +31,7 @@ from app.registry_schema import GROUP_BINDING_GUARDS, normalized_trigger
 
 CONFIRMATION = 'RESET_BUSINESS_DATA'
 BUSINESS_PRESERVE = frozenset({
-    'schema_version', 'config', 'venues', 'slots', 'special_dates', 'member_groups', 'holiday_schedules',
+    'schema_version', 'config', 'venues', 'venue_deletions', 'slots', 'special_dates', 'member_groups', 'holiday_schedules',
     'holiday_calendars', 'holiday_plans',
 })
 BUSINESS_DELETE = frozenset({

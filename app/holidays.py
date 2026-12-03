@@ -138,6 +138,8 @@ class HolidaySchedule:
         if not isinstance(data,dict) or set(data)-{'enabled','slots','overrides','expected_version'}:
             raise ValueError('节假日排期字段无效')
         with connect(self.ctx.db_path,True) as db:
+            from .venue_lifecycle import require_not_deleted
+            require_not_deleted(db, venue_id)
             old=read(db,venue_id)
             if 'expected_version' in data and data['expected_version']!=old['version']:
                 raise ValueError('节假日配置已变化，请刷新后重试')

@@ -230,7 +230,7 @@ class Service:
         from .venue_attributes import venue_record
         ctx = self.scope_context()
         with connect(self.path) as db:
-            return [venue_record(x) for x in db.execute('SELECT * FROM venues ORDER BY id')
+            return [venue_record(x) for x in db.execute('SELECT v.* FROM venues v WHERE NOT EXISTS (SELECT 1 FROM venue_deletions d WHERE d.venue_id=v.id) ORDER BY v.id')
                     if not (ctx.venue_restricted or ctx.venue_ids) or x['id'] in ctx.venue_ids]
 
     def venue(self, venue_id, active=False, *, external=False):
@@ -242,8 +242,10 @@ class Service:
             row = db.execute('SELECT * FROM venues WHERE id=?', (venue_id,)).fetchone()
         if not row:
             raise ValueError('场地不存在')
-        if active and not row['active']:
-            raise ValueError('场地已停用')
+        if active:
+            from .venue_lifecycle import require_active
+            with connect(self.path) as db:
+                require_active(db, venue_id)
         from .venue_attributes import venue_record
         return venue_record(row)
 
@@ -262,12 +264,18 @@ class Service:
         attributes = dumps(normalize_attributes(old['attributes']))
         with connect(self.path, True) as db:
             if venue_id:
+                from .venue_lifecycle import require_not_deleted
+                require_not_deleted(db, venue_id)
                 db.execute('UPDATE venues SET name=?,description=?,active=?,attributes=? WHERE id=?', (old['name'], old['description'], int(old['active']), attributes, venue_id))
             else:
                 venue_id = db.execute('INSERT INTO venues(name,description,active,attributes) VALUES(?,?,?,?)', (old['name'], old['description'], int(old['active']), attributes)).lastrowid
                 db.executemany('INSERT INTO slots(venue_id,definition) VALUES(?,?)', [(venue_id, dumps(s)) for s in DEFAULT_SLOTS])
             audit(db, self.ctx.actor, 'venue.save', {'venue_id': venue_id})
         return self.venue(venue_id)
+
+    def delete_venue(self, venue_id):
+        from .venue_lifecycle import delete
+        return delete(self, venue_id)
 
     def slots(self, venue_id=1):
         self.venue(venue_id)
@@ -326,6 +334,8 @@ class Service:
         return normalized if special_date else self.slots(venue_id)
 
     def _save_slots(self, db, venue_id, normalized, special_date=None):
+        from .venue_lifecycle import require_not_deleted
+        require_not_deleted(db, venue_id)
         recurring = [json.loads(r['definition']) | {'slot_key':'slot:'+str(r['id']), 'id':r['id']}
                      for r in db.execute('SELECT * FROM slots WHERE venue_id=?', (venue_id,))]
         old_special = db.execute('SELECT slots FROM special_dates WHERE venue_id=? AND date=?',(venue_id,special_date)).fetchone() if special_date else None
@@ -422,6 +432,9 @@ class Service:
     def _sessions(self, db, day, venue, *, external=False):
         target = day_value(day)
         venue_id = venue['id']
+        # The venue may have been removed after the caller read its details.
+        current = db.execute('SELECT v.active,EXISTS(SELECT 1 FROM venue_deletions d WHERE d.venue_id=v.id) AS deleted FROM venues v WHERE v.id=?', (venue_id,)).fetchone()
+        venue = dict(venue, active=bool(current and current['active']), deleted=bool(current and current['deleted']))
         from .holidays import rules_for_day
         rules, calendar_info = rules_for_day(db, venue_id, day)
         existing = list(db.execute('SELECT * FROM sessions WHERE date=? AND venue_id=?', (day, venue_id)))
@@ -442,7 +455,7 @@ class Service:
         for index,row in enumerate(rows,1):
             row['allowed_group_ids'] = json.loads(row['allowed_group_ids'])
             row['number'] = index
-            row['can_manage'] = session_time(row,'end') > self.clock()
+            row['can_manage'] = not venue['deleted'] and session_time(row,'end') > self.clock()
             row['can_enroll'] = bool(venue['active']) and row['can_manage'] and not row['occupancies']
             row['status'] = 'ended' if session_time(row,'end') <= self.clock() else ('ongoing' if session_time(row,'start') <= self.clock() else 'upcoming')
             from .registration_queue import promote_today
@@ -476,6 +489,8 @@ class Service:
                 raise ValueError('活动场次不存在')
             session = dict(session)
             self.assert_session_scope(session)
+            from .venue_lifecycle import require_not_deleted
+            require_not_deleted(db, session['venue_id'])
             if session_time(session, 'end') <= self.clock():
                 raise ValueError('已结束活动不能修改报名限制')
             merged = {'min_level': session['min_level'], 'max_level': session['max_level'], 'allowed_group_ids': json.loads(session['allowed_group_ids'])}
@@ -605,6 +620,8 @@ class Service:
             if not current_session:
                 raise ValueError('活动场次已调整，请重新查询场次后报名')
             session = dict(current_session)
+            from .venue_lifecycle import require_active
+            require_active(db, session['venue_id'])
             substitute_only = self.assert_enrollment_scope(session)
             member = Members(self.ctx, self.clock).assert_eligible(user_id, session, guests, db)
             # Preserve existing bookings after expiry, but adding/rejoining any

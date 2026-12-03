@@ -15,13 +15,36 @@ class ActivityOperations:
         self.service = Service(ctx, clock)
         self.clock = clock
 
-    def _venues(self):
+    def _venues(self, history_start=None, history_end=None):
+        """Keep removed venues in historical calendars, never in planning lists."""
         self.service.require_admin('activity.manage')
-        return self.service.venues()
+        venues = self.service.venues()
+        if history_start is None:
+            return venues
+        end = min(history_end or history_start, self.clock().date().isoformat())
+        if history_start > end:
+            return venues
+        with connect(self.service.path) as db:
+            ids = {r[0] for r in db.execute(
+                'SELECT DISTINCT venue_id FROM sessions WHERE date BETWEEN ? AND ?', (history_start, end))}
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'tour_events' in tables:
+                ids.update(r[0] for r in db.execute(
+                    "SELECT venue_id FROM tour_events WHERE date BETWEEN ? AND ? AND status NOT IN ('deleted','draft')", (history_start, end)))
+            if 'venue_reservations' in tables:
+                ids.update(r[0] for r in db.execute(
+                    'SELECT venue_id FROM venue_reservations WHERE date BETWEEN ? AND ?', (history_start, end)))
+            removed = {r[0] for r in db.execute('SELECT venue_id FROM venue_deletions')}
+        for venue_id in sorted(ids & removed):
+            try:
+                venues.append(self.service.venue(venue_id) | {'deleted': True})
+            except PermissionError:
+                continue
+        return sorted(venues, key=lambda venue: venue['id'])
 
     def day(self, day):
         day_value(day)
-        venues = self._venues()
+        venues = self._venues(day)
         result = []
         with connect(self.service.path, True) as db:
             for venue in venues:
@@ -35,17 +58,18 @@ class ActivityOperations:
         first = day_value(month + '-01')
         if abs((first - self.clock().date()).days) > 3660:
             raise ValueError('日历查询范围为前后10年')
-        venues = self._venues()
+        end = f'{month}-{calendar.monthrange(first.year, first.month)[1]:02d}'
+        venues = self._venues(first.isoformat(), end)
         days = []
         # One transaction for the whole month; never load member/roster records here.
-        end = f'{month}-{calendar.monthrange(first.year, first.month)[1]:02d}'
         occupancies = [r for v in venues for r in Availability(self.service.ctx, self.clock).list(v['id'], first.isoformat(), end)]
         with connect(self.service.path, True) as db:
             from .holidays import date_info
             events = self._event_days(db, first.isoformat(), end, venues)
             for number in range(1, calendar.monthrange(first.year, first.month)[1] + 1):
                 day = f'{month}-{number:02d}'
-                rows = [s for venue in venues for s in self.service._sessions(db, day, venue)]
+                rows = [s for venue in venues if not venue.get('deleted') or day <= self.clock().date().isoformat()
+                        for s in self.service._sessions(db, day, venue)]
                 labels = [date_info(db, v['id'], day) for v in venues]
                 metrics = [{'venue_id': v['id'], 'name': v['name'],
                             'session_count': sum(s['venue_id'] == v['id'] for s in rows),
@@ -120,6 +144,8 @@ class ActivityOperations:
         if not isinstance(data, dict) or set(data) != ({'revision'} if remove else {'revision','slots'}):
             raise ValueError('请提交指定日期安排及版本')
         with connect(self.service.path, True) as db:
+            from .venue_lifecycle import require_not_deleted
+            require_not_deleted(db, venue_id)
             old = db.execute('SELECT * FROM special_dates WHERE venue_id=? AND date=?', (venue_id, day)).fetchone()
             if data['revision'] != self._date_revision(old):
                 raise ValueError('指定日期安排已变化，请刷新后重试')

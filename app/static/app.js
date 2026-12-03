@@ -373,6 +373,7 @@ document.addEventListener('click',async event=>{
     case 'slot-remove':target.closest('.rule-row').remove();break;
     case 'venue-new':editVenue();break;
     case 'venue-edit':editVenue(target.dataset.id);break;
+    case 'venue-delete':deleteVenueDetails(target.dataset.id);break;
     case 'venue-slots':resetContext();state.slotVenueFilter=target.dataset.id;await navigate('sessions');break;
     case 'bot-new':await editBotScope(null,{group_id:target.dataset.groupId||''});break;
     case 'group-new':await editGroup(null,target.dataset.botId);break;

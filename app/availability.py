@@ -124,6 +124,11 @@ def sync_event(db, event, actor, at):
         key = (value['date'], value['start'], value['end'])
         exists = any((r['date'], r['start'], r['end']) == key for r in old)
         if not exists:
+            # The standalone tournament engine may have no venue schema. In the
+            # managed service, finished events cannot reserve a removed venue.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='venue_deletions'").fetchone():
+                from .venue_lifecycle import require_not_deleted
+                require_not_deleted(db, event['venue_id'])
             if datetime.fromisoformat(value['date']+'T'+value['start']).replace(tzinfo=TZ) <= at:
                 raise ValueError('新增赛事占用须从未来时间开始')
             _conflicts(db, event['venue_id'], value, ignore_event=event['id'])
@@ -204,6 +209,8 @@ class Availability:
             if previous:
                 self._scope(previous['venue_id'],dict(previous),True)
         with connect(self.path, True) as db:
+            from .venue_lifecycle import require_active
+            require_active(db, venue)
             old = None
             if reservation_id is not None:
                 old = db.execute('SELECT * FROM venue_reservations WHERE id=?', (reservation_id,)).fetchone()

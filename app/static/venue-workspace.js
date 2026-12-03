@@ -9,7 +9,7 @@ async function renderVenueDirectory(epoch) {
   if (!isCurrent(epoch)) return;
   state.venues = asList(result, 'venues');
   $('#main').innerHTML = head('场地规划', '管理场地信息、属性与活动安排。', btn(`${icon('plus')}新增场地`, 'venue-new', 'primary'), 'VENUE DIRECTORY') +
-    `<div class="grid-3 venue-directory">${state.venues.map(v=>`<article class="tournament-card" data-venue-card="${attr(v.id)}"><div class="card-body"><div class="card-top"><span class="badge blue">场地 ${e(v.id)}</span>${badge(!isActive(v.active)?'archived':'active')}</div><h3>${e(v.name)}</h3>${v.description?`<p class="venue-description muted">${e(v.description)}</p>`:''}${venueAttributeList(v.attributes)}</div><div class="card-bottom">${btn('编辑场地','venue-edit','small',`data-id="${attr(v.id)}"`)}${btn('安排时段','venue-slots','small primary',`data-id="${attr(v.id)}"`)}</div></article>`).join('')}</div>` +
+    `<div class="grid-3 venue-directory">${state.venues.map(v=>`<article class="tournament-card" data-venue-card="${attr(v.id)}"><div class="card-body"><div class="card-top"><span class="badge blue">场地 ${e(v.id)}</span>${badge(!isActive(v.active)?'archived':'active')}</div><h3>${e(v.name)}</h3>${v.description?`<p class="venue-description muted">${e(v.description)}</p>`:''}${venueAttributeList(v.attributes)}</div><div class="card-bottom"><div class="venue-card-actions">${btn('编辑场地','venue-edit','small',`data-id="${attr(v.id)}"`)}${btn('删除','venue-delete','small danger',`data-id="${attr(v.id)}" aria-label="删除${attr(v.name)}"`)}</div>${btn('安排时段','venue-slots','small primary',`data-id="${attr(v.id)}"`)}</div></article>`).join('')}</div>` +
     (!state.venues.length ? empty('添加第一块活动场地', '例如：体育馆 1 号场。', btn('新增场地','venue-new','primary')) : '');
 }
 
@@ -58,4 +58,23 @@ function editVenueDetails(id) {
     if(epoch!==state.epoch)return;
     closeModal();activityChanged();toast('场地已保存。');await loadContext();renderShell();await renderRoute();
   });
+}
+
+/* Keep deletion explicit and refresh selectors after the server accepts it. */
+function deleteVenueDetails(id) {
+  const venue = state.venues.find(item=>String(item.id)===String(id));
+  if (!venue) return;
+  if (Number(id)===1) { toast('默认场地不能删除，可编辑或停用。'); return; }
+  confirmAction('删除场地',`删除“${venue.name}”？历史记录会保留，后续不再使用此场地。`,'删除场地',async epoch=> {
+    await api(`/api/venues/${encodeURIComponent(id)}`,{method:'DELETE'});
+    if(epoch!==state.epoch)return;
+    for(const [route,selected] of Object.entries(state.venueSelections||{})) {
+      if(String(selected)===String(id))delete state.venueSelections[route];
+    }
+    if(String(state.slotVenueFilter)===String(id))state.slotVenueFilter='';
+    resetContext();activityChanged();await loadContext();renderShell();await renderRoute();
+    toast('场地已删除，历史记录已保留。');
+  });
+  const submit=$('#confirm-form button[type="submit"]');
+  submit.classList.remove('primary');submit.classList.add('danger');
 }

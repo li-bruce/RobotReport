@@ -260,6 +260,8 @@ class CasualMatches:
         day, venue_id, venue_name, session = self._location(data)
         a, b = self._scores(data)
         with connect(self.path, True) as db:
+            from .venue_lifecycle import require_active
+            require_active(db, venue_id)
             self._approved(db)
             discipline, category, teams = self._teams(db, data)
             current = {'date': day, 'venue_id': venue_id, 'venue_name': venue_name, 'session': session,

@@ -476,6 +476,10 @@ def _build_app(state_dir=None, bootstrap_token=None, start_scheduler=True, live=
     def update_venue(venue_id: int, data: dict, ctx=Depends(context)):
         return svc(ctx).save_venue(data, venue_id)
 
+    @app.delete('/api/venues/{venue_id}')
+    def delete_venue(venue_id: int, ctx=Depends(context)):
+        return svc(ctx).delete_venue(venue_id)
+
     @app.get('/api/slots')
     def slots(venue_id: int = 1, ctx=Depends(context)):
         return svc(ctx).slots(venue_id)

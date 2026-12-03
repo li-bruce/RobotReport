@@ -96,6 +96,7 @@ def initialize(path: str | Path) -> None:
         CREATE TABLE IF NOT EXISTS config(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS profiles(chat_id TEXT NOT NULL,user_id TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(chat_id,user_id));
         CREATE TABLE IF NOT EXISTS venues(id INTEGER PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS venue_deletions(venue_id INTEGER PRIMARY KEY REFERENCES venues(id),deleted_at TEXT NOT NULL,deleted_by TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS slots(id INTEGER PRIMARY KEY AUTOINCREMENT,venue_id INTEGER NOT NULL REFERENCES venues(id),definition TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS special_dates(venue_id INTEGER NOT NULL REFERENCES venues(id),date TEXT NOT NULL,slots TEXT NOT NULL,PRIMARY KEY(venue_id,date));
         CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY AUTOINCREMENT,venue_id INTEGER NOT NULL REFERENCES venues(id),date TEXT NOT NULL,name TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,capacity INTEGER NOT NULL,substitute_capacity INTEGER NOT NULL,UNIQUE(venue_id,date,start));

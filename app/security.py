@@ -425,26 +425,30 @@ class Platform:
             if any(not isinstance(v,str) or not re.fullmatch(r'(?:slot:\d+|special:[a-f0-9]{32}|legacy:\d+)',v) for v in value):
                 raise ValueError('请选择有效的稳定场次标识')
             with connect(self.workspace_root / 'business.sqlite3') as db:
-                known = {'slot:'+str(r[0]) for r in db.execute('SELECT id FROM slots')}
+                known = {'slot:'+str(r[0]) for r in db.execute('SELECT id FROM slots WHERE venue_id NOT IN (SELECT venue_id FROM venue_deletions)')}
                 from .scope import special_rules
-                for row in db.execute('SELECT * FROM special_dates'):
+                for row in db.execute('SELECT * FROM special_dates WHERE venue_id NOT IN (SELECT venue_id FROM venue_deletions)'):
                     known.update(s['slot_key'] for s in special_rules(row['venue_id'],row['date'],json.loads(row['slots'])))
                 from .holidays import all_slots as holiday_slots
-                for venue in db.execute('SELECT id FROM venues'):
+                for venue in db.execute('SELECT id FROM venues WHERE id NOT IN (SELECT venue_id FROM venue_deletions)'):
                     known.update(s['slot_key'] for s in holiday_slots(db,venue[0]))
                 if 'slot_key' in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:
-                    known.update(r[0] for r in db.execute('SELECT DISTINCT slot_key FROM sessions'))
+                    known.update(r[0] for r in db.execute('SELECT DISTINCT slot_key FROM sessions WHERE venue_id NOT IN (SELECT venue_id FROM venue_deletions)'))
             if not set(value) <= known:
                 raise ValueError('负责范围包含不存在的场次')
         return value
 
-    def _save_bot_scope(self, bot_id, data):
+    def _save_bot_scope(self, db, bot_id, data):
+        """Validate and persist assignment under the caller's registry write lock.
+
+        Venue deletion acquires this lock before its business transaction, so
+        scope validation and storage cannot straddle a venue's removal.
+        """
         validated = {key:self._scope_value(key,value) for key,value in data.items()}
         if validated:
-            with connect(self.path,True) as db:
-                self._live_record(db,bot_id)
-                db.execute('UPDATE bots SET '+','.join(k+'=?' for k in validated)+' WHERE id=?',
-                           (*[dumps(v) for v in validated.values()],bot_id))
+            self._live_record(db,bot_id)
+            db.execute('UPDATE bots SET '+','.join(k+'=?' for k in validated)+' WHERE id=?',
+                       (*[dumps(v) for v in validated.values()],bot_id))
 
     def _external_registration(self, data, old=None):
         old = old or {}
@@ -554,6 +558,8 @@ class Platform:
         secrets_data = {key:record[key] for key in ('webhook_url','robot_key')}
         with owned(self.root, 'group', record['chat_id'] if record else ''), owned(self.root, 'webhook', digest(record['webhook_url']) if record and record['webhook_url'] else ''), owned(self.root, 'bot', bot_id), env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
             self._live_record(db,bot_id)
+            # Recheck explicit legacy channel fields after acquiring the registry lock.
+            self._channel_data(data, old)
             if old:
                 current = db.execute('SELECT * FROM bot_channels WHERE id=?', (old['id'],)).fetchone()
                 if not current or current['archived'] or any((json.loads(current[k]) if k in ('venue_ids','slot_keys') else current[k]) != old[k]
@@ -638,9 +644,13 @@ class Platform:
         if record:
             secrets_data.update({key:record[key] for key in ('webhook_url','robot_key')})
         with owned(self.root, 'group', record['chat_id'] if record else ''), owned(self.root, 'webhook', digest(record['webhook_url']) if record and record['webhook_url'] else ''), owned(self.root, 'bot', bot_id), env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path, True) as db:
+            self._scope_value('slot_keys', external_keys)
+            if record:
+                self._channel_data(channel_data)
             if record and record['webhook_url'] and db.execute("SELECT 1 FROM bot_channels WHERE webhook_url=? AND active=1", (record['webhook_url'],)).fetchone():
                 raise ValueError('该Webhook已用于另一个群通道')
             db.execute('INSERT INTO bots(id,name,active,chat_id,webhook_url,robot_key,callback_hash,legacy,created_at,capabilities) VALUES(?,?,1,?,?,?,?,?,?,?)', (bot_id,name,chat,record['webhook_url'] if record else '',record['robot_key'] if record else '',digest(callback),int(bool(data.get('legacy',False))),stamp(),dumps(capabilities)))
+            self._save_bot_scope(db, bot_id, scope_data)
             db.execute('UPDATE bots SET notification_types=? WHERE id=?',(dumps(notices),bot_id))
             db.execute('UPDATE bots SET simple_login_enabled=? WHERE id=?',(int(simple_login),bot_id))
             db.execute('UPDATE bots SET show_member_avatars=? WHERE id=?',(int(show_avatars),bot_id))
@@ -651,9 +661,6 @@ class Platform:
                 from .bot_groups import attach
                 attach(db,record)
                 db.execute('INSERT INTO bot_channels(id,bot_id,name,chat_id,webhook_url,robot_key,default_venue_id,venue_ids,created_at,group_id) VALUES(?,?,?,?,?,?,?,?,?,?)', (uuid.uuid4().hex,bot_id,record['name'],chat,record['webhook_url'],record['robot_key'],record['default_venue_id'],dumps(record['venue_ids']),stamp(),record['group_id']))
-        scope_data = {k: data[k] for k in ('venue_ids','slot_keys') if k in data}
-        if scope_data:
-            self._save_bot_scope(bot_id, scope_data)
         initialize_transport(self.root_for(bot_id) / 'transport.sqlite3')
         private = self.root_for(bot_id) / 'callback.local.json'
         private.write_text(dumps({'bot_id':bot_id,'callback_token':callback}),encoding='utf-8')
@@ -711,6 +718,8 @@ class Platform:
         secrets_data = {key:data[key] for key in ('callback_token',) if key in data}
         with env_settings.change(self.root, bot_id=bot_id, bot_values=secrets_data), connect(self.path,True) as db:
             self._live_record(db,bot_id)
+            self._scope_value('slot_keys', external_keys)
+            self._save_bot_scope(db, bot_id, validated_scope)
             db.execute('UPDATE bots SET simple_login_enabled=? WHERE id=?',(int(simple_login),bot_id))
             db.execute('UPDATE bots SET show_member_avatars=? WHERE id=?',(int(show_avatars),bot_id))
             db.execute('UPDATE bots SET notification_types=? WHERE id=?',(dumps(notices),bot_id))
@@ -721,7 +730,6 @@ class Platform:
             if user_policy is not None:
                 db.execute('UPDATE bots SET user_policy=? WHERE id=?',(dumps(user_policy),bot_id))
             db.execute('UPDATE bots SET capability_rules=? WHERE id=?',(dumps(capability_rules),bot_id))
-        self._save_bot_scope(bot_id, validated_scope)
         if 'callback_token' in data:
             (self.root_for(bot_id)/'callback.local.json').write_text(dumps({'bot_id':bot_id,'callback_token':data['callback_token']}),encoding='utf-8')
         return self.visible_bot(self.bot(bot_id),principal)

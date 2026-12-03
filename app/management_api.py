@@ -15,7 +15,7 @@ def management_router(platform, principal, context, clock):
             counts = {'members':db.execute("SELECT COUNT(*) FROM member_records WHERE status='approved'").fetchone()[0],
                       'applications':db.execute("SELECT COUNT(*) FROM member_records WHERE status='pending'").fetchone()[0],
                       'unregistered':db.execute("SELECT COUNT(*) FROM member_records WHERE status='unregistered'").fetchone()[0],
-                      'venues':db.execute('SELECT COUNT(*) FROM venues').fetchone()[0]}
+                      'venues':db.execute('SELECT COUNT(*) FROM venues WHERE id NOT IN (SELECT venue_id FROM venue_deletions)').fetchone()[0]}
         from .clubs import club_info
         club = club_info(platform.root)
         return {'name':club['name'],'club':club,'architecture_version':3,'counts':counts}

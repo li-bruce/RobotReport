@@ -53,6 +53,8 @@ class HolidayPlanning:
         if not isinstance(data, dict) or set(data) != {'revision', 'name', 'start_date', 'end_date', 'enabled', 'slots'}:
             raise ValueError('请提交完整的节假日安排及版本')
         with connect(self.ctx.db_path, True) as db:
+            from .venue_lifecycle import require_not_deleted
+            require_not_deleted(db, venue_id)
             current = self._read(db, venue_id, year)
             if data['revision'] != current['revision']:
                 raise ValueError('节假日安排或数据已变化，请刷新后重试')
@@ -97,7 +99,7 @@ class HolidayPlanning:
             db.execute('''INSERT INTO holiday_calendars(year,data,source,fetched_at) VALUES(?,?,?,?)
                 ON CONFLICT(year) DO UPDATE SET data=excluded.data,source=excluded.source,fetched_at=excluded.fetched_at''',
                        (year, dumps(payload), source, stamp(self.clock())))
-            for row in db.execute('SELECT id FROM venues').fetchall():
+            for row in db.execute('SELECT id FROM venues WHERE id NOT IN (SELECT venue_id FROM venue_deletions)').fetchall():
                 self._sync(db, row[0])
             audit(db, self.ctx.actor, 'holiday_calendar.refresh', {'year': year, 'days': len(payload['days'])})
         return {'year': year, 'holidays': len(calendar.periods(payload)), 'fetched_at': stamp(self.clock())}
