@@ -85,10 +85,26 @@ class ActivityOperations:
                                     'session_count': len(sessions),
                                     'registration_count': sum(s['count'] for s in sessions),
                                     'capacity': sum(s['capacity'] + s['substitute_capacity'] for s in sessions),
+                                    'formal_capacity': sum(s['capacity'] for s in sessions),
+                                    'substitute_capacity': sum(s['substitute_capacity'] for s in sessions),
                                     'formal_count': sum(s['formal_count'] for s in sessions),
                                     'substitute_count': sum(s['substitute_count'] for s in sessions),
                                     'waiting_count': sum(s['waitlist_count'] for s in sessions)})
+                # Keep each session's seat totals separate: an empty later session
+                # must not hide a full session or its waitlist. This allowlist is
+                # intentionally anonymous and reuses the scoped session rows.
+                venue_names = {venue['id']: venue['name'] for venue in venues}
+                seat_blocks = [{'venue_id': s['venue_id'],
+                                'venue_name': s.get('venue_name') or venue_names[s['venue_id']],
+                                'session_id': s['id'], 'name': s['name'],
+                                'start': s['start'], 'end': s['end'],
+                                'formal_capacity': s['capacity'],
+                                'substitute_capacity': s['substitute_capacity'],
+                                'formal_count': s['formal_count'],
+                                'substitute_count': s['substitute_count'],
+                                'waiting_count': s['waitlist_count']} for s in rows]
                 days.append({'date': day, 'session_count': len(rows),
+                             'seat_blocks': seat_blocks,
                              'venue_count': len({s['venue_id'] for s in rows}),
                              'registration_count': sum(s['count'] for s in rows),
                              'occupied_count': sum(bool(s.get('occupancies')) for s in rows),

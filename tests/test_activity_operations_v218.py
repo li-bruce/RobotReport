@@ -1,4 +1,5 @@
 import copy
+import json
 from dataclasses import replace
 from datetime import timedelta
 
@@ -9,6 +10,12 @@ from app.main import create_app
 from app.service import Service
 from app.availability import Availability
 from tests.test_core import CoreFixture, TOKEN
+
+
+# Only schedule labels and anonymous counts belong in the monthly seat overview.
+SEAT_BLOCK_FIELDS = {'venue_id', 'venue_name', 'session_id', 'name', 'start', 'end',
+                     'formal_capacity', 'substitute_capacity', 'formal_count',
+                     'substitute_count', 'waiting_count'}
 
 
 class ActivityOperationsTests(CoreFixture):
@@ -142,8 +149,34 @@ class ActivityOperationsTests(CoreFixture):
         for field in fields:
             with self.subTest(field=field):
                 self.assertEqual(result[field], sum(row[field] for row in metrics.values()))
+        # Venue capacity separates formal and substitute seats, including an empty
+        # venue and a session that has no substitute seats at all.
+        self.assertEqual({key: (row['formal_capacity'], row['substitute_capacity'])
+                          for key, row in metrics.items()}, {1: (3, 1), second: (2, 1), empty: (3, 2)})
+        blocks = result['seat_blocks']
+        self.assertEqual(len(blocks), 4)
+        for block in blocks:
+            self.assertEqual(set(block), SEAT_BLOCK_FIELDS)
+        first_block = next(block for block in blocks if block['session_id'] == first['id'])
+        later_block = next(block for block in blocks if block['session_id'] == later['id'])
+        self.assertEqual((first_block['name'], first_block['start'], first_block['end']),
+                         ('第一场', '17:00', '18:00'))
+        # The first session is full with a waiting member; the later session still
+        # has a formal vacancy. Aggregating them must not erase that distinction.
+        queue_fields = ('formal_capacity', 'substitute_capacity', 'formal_count',
+                        'substitute_count', 'waiting_count')
+        self.assertEqual(tuple(first_block[key] for key in queue_fields), (1, 1, 1, 1, 1))
+        self.assertEqual(tuple(later_block[key] for key in queue_fields), (2, 0, 1, 0, 0))
+        for venue_id, metric in metrics.items():
+            venue_blocks = [block for block in blocks if block['venue_id'] == venue_id]
+            for key in queue_fields:
+                with self.subTest(venue_id=venue_id, field=key):
+                    self.assertEqual(metric[key], sum(block[key] for block in venue_blocks))
+        self.assertEqual(result['capacity'], sum(block['formal_capacity'] + block['substitute_capacity']
+                                                for block in blocks))
         self.assertNotIn('user_id', str(result))
         self.assertNotIn('球友', str(result))
+        self.assertNotIn('registrations', str(blocks))
 
     def test_large_day_has_all_sessions_but_month_payload_stays_compact(self):
         rules=[]
@@ -154,9 +187,16 @@ class ActivityOperationsTests(CoreFixture):
         day=self.ops.day('2026-10-13'); self.assertEqual(day['session_count'],40)
         month=self.ops.month('2026-11')
         self.assertEqual(month['days'][0]['session_count'],40)
-        # Month cells now include enrollment segments and per-venue summary counts,
-        # still independent of the number of sessions/roster rows.
-        self.assertLess(len(str(month)),18000)
+        # Exact-seat rendering needs one anonymous summary per session, not a
+        # roster. A 30-day month with 40 daily sessions is bounded at 384 KiB of
+        # compact UTF-8 JSON; payload size does not scale with membership records.
+        self.assertEqual(sum(len(row['seat_blocks']) for row in month['days']), 1200)
+        for row in month['days']:
+            self.assertEqual(len(row['seat_blocks']), 40)
+            self.assertNotIn('sessions', row)
+            self.assertTrue(all(set(block) == SEAT_BLOCK_FIELDS for block in row['seat_blocks']))
+        self.assertLess(len(json.dumps(month, ensure_ascii=False, separators=(',', ':')).encode('utf-8')),
+                        384 * 1024)
 
     def test_occupancy_and_inactive_venue_are_visible_but_not_bookable(self):
         Availability(self.workspace,self.clock).save({'venue_id':1,'date':'2026-10-13','start':'17:30','end':'19:00','title':'训练'})
@@ -179,6 +219,8 @@ class ActivityOperationsTests(CoreFixture):
         self.platform.update(self.admin,self.ctx.id,{'venue_ids':[1]})
         scoped=ActivityOperations(self.ctx,self.clock)
         self.assertEqual(len(scoped.day('2026-10-13')['venues']),1)
+        month = scoped.month('2026-10')
+        self.assertEqual({block['venue_id'] for day in month['days'] for block in day['seat_blocks']}, {1})
         data={k:scoped.plan()[k] for k in ('revision','rules')};data['rules'][0]['venue_ids'].append(second)
         with self.assertRaises(PermissionError):scoped.save_plan(data)
         data=self.payload();data['rules'][0]['bindings']['1']='slot:999999'

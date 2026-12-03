@@ -15,7 +15,7 @@ async function refreshActivityCalendar(){
   if(!month)return;
   const result=await api(query('/api/activity/calendar',{month}));
   if(!isCurrent(epoch)||state.page.month!==month)return;
-  state.page.calendar=result;$('#activity-month-grid').innerHTML=calendarGrid(result.days,month);
+  state.page.calendar=result;$('#activity-month-grid').innerHTML=calendarGrid(result.days,month);layoutActivitySeatMatrices($('#activity-month-grid'));
   if(activitySelection.day?.startsWith(month))await activityOpenDay(activitySelection.day);
 }
 async function activityCalendar(epoch,month=activitySelection.month||today().slice(0,7)){
@@ -24,6 +24,7 @@ async function activityCalendar(epoch,month=activitySelection.month||today().sli
   const selected=activitySelection.day?.startsWith(month)?activitySelection.day:(today().startsWith(month)?today():month+'-01');
   $('#main').innerHTML=head('报名日历','选日期，再查看各场地的场次与名单。',btn('添加报名','registration-new','primary'))+
     `<section class="panel"><div class="panel-head"><div class="actions">${btn('‹','calendar-prev','small','aria-label="上个月"')}<h2>${e(month.replace('-',' 年 '))} 月</h2>${btn('›','calendar-next','small','aria-label="下个月"')}</div><div class="actions"><label class="sr-only" for="calendar-month">选择月份</label><input id="calendar-month" type="month" class="control" value="${attr(month)}">${btn('本月','calendar-today','small')}</div></div><div id="activity-month-grid">${calendarGrid(result.days,month)}</div></section><div id="calendar-detail" class="calendar-detail"></div>`;
+  layoutActivitySeatMatrices($('#activity-month-grid'));
   $('#calendar-month').onchange=ev=>{if(ev.target.value)activityCalendar(++state.viewEpoch,ev.target.value).then(()=>$('#main').insertAdjacentHTML('afterbegin',sectionTabs('calendar'))).catch(showError);};
   await activityOpenDay(selected);
 }

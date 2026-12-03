@@ -21,39 +21,51 @@ const calendar=context.activityCalendarGrid([{date:'2026-12-02',registration_cou
 assert.equal((calendar.match(/data-action="day-open"/g)||[]).length,31);
 assert.ok(calendar.includes('正式 3，替补 1'));
 assert.ok(calendar.includes('data-date="2026-12-02"'));
-// Capacity matrix semantics: exact data remains readable; a bounded miniature
-// may compress large capacities but must never invent venue-level allocations.
-const venue=(id,formal=2,reserve=1,capacity=8)=>({venue_id:id,name:`场地${id}`,formal_count:formal,substitute_count:reserve,capacity,registration_count:formal+reserve,session_count:2,waiting_count:0});
-const groups=context.activityMatrixGroups(20,10,80,[venue(9),venue(3),venue(1),venue(6),venue(2),venue(4)]);
-assert.deepEqual(Array.from(groups,g=>g.name),['场地1','场地2','场地3','其他 3 个场地']);
-assert.equal(groups[3].formal,6);assert.equal(groups[3].reserve,3);assert.equal(groups[3].capacity,24);
-assert.equal(context.activityVenueTone(3),context.activityMatrixGroups(2,1,8,[venue(3)])[0].tone);
-assert.equal(context.activityMatrixGroups(8,2,20,[{venue_id:1,name:'旧接口',registration_count:10}]).length,1);
-for(const values of [[0,0,0],[0,0,24],[3,0,12],[10,2,12],[1000,1,1001],[100,8,24]]){
-  const [formal,reserve,capacity]=values;
-  for(const size of [36,48,72,144]){
-    const bins=context.activityMatrixBins({formal,reserve,capacity},size);
-    assert.equal(bins.reduce((a,b)=>a+b),size);
-    assert.ok(bins.every(n=>Number.isInteger(n)&&n>=0));
-    assert.equal(bins[0]>0,formal>0);assert.equal(bins[1]>0,reserve>0);
-    if(formal+reserve>=Math.max(capacity,1))assert.equal(bins[2],0);
+// A configured seat is one point. Filled seats never cross session boundaries.
+const block=(id,formal,reserve,fc=8,rc=4)=>({venue_id:1,venue_name:'主场地',session_id:id,name:'第'+id+'场',start:'17:30',end:'20:30',formal_capacity:fc,substitute_capacity:rc,formal_count:formal,substitute_count:reserve,waiting_count:0});
+const day={seat_blocks:[block(1,8,3),block(2,0,0)]};
+const model=context.activitySeatModel(day);
+assert.equal(model.total,24);assert.equal(model.booked,11);assert.equal(model.overflow,0);
+assert.deepEqual(Array.from(model.ranges,x=>[x.kind,x.start,x.capacity,x.filled]),[['formal',0,8,8],['formal',8,8,0],['reserve',16,4,3],['reserve',20,4,0]]);
+for(const width of [32,75,120,180]){
+  const svg=context.activitySeatSVG(model,width,'test');
+  const count=state=>Array.from(svg.matchAll(new RegExp('class="gs-seat-range '+state+'"[^>]*data-seats="(\\d+)"','g')),m=>Number(m[1])).reduce((a,b)=>a+b,0);
+  assert.equal(count('booked'),11);assert.equal(count('vacant'),13);
+  assert.ok(svg.includes('<mask')&&svg.includes('<pattern'));
+  assert.ok(!svg.includes('stroke='),'no outline to encode reserve occupancy');
+}
+// Rasterize the clipping rectangles into logical seat cells. Every requested
+// index must be painted exactly once; the unfinished row must stay empty.
+for(const columns of [1,7,12,26])for(const total of [1,12,24,49,1000]){
+  const rows=Math.ceil(total/columns);
+  for(const [start,length] of [[0,total],[0,Math.min(3,total)],[Math.min(2,total),Math.max(0,total-2)]]){
+    const d=context.activitySeatRange(start,length,columns,1,rows),cells=[];
+    for(const m of d.matchAll(/M([0-9.]+) ([0-9.]+)h([0-9.]+)v([0-9.]+)h-([0-9.]+)z/g)){
+      const [x,y,w,h]=m.slice(1,5).map(Number);
+      for(let cy=y;cy<y+h;cy++)for(let cx=x;cx<x+w;cx++)cells.push((rows-1-cy)*columns+cx);
+    }
+    assert.deepEqual(cells.sort((a,b)=>a-b),Array.from({length},(_,i)=>start+i));
   }
 }
-for(const count of [0,1,2,3,4,5,40]){
-  const list=Array.from({length:count},(_,i)=>venue(i+1));
-  const matrix=context.activityDots(count*2,count,count*8,list,0);
-  assert.equal((matrix.match(/class="gs-matrix-dot"/g)||[]).length,144);
-  assert.equal((matrix.match(/class="gs-matrix-zone"/g)||[]).length,Math.min(Math.max(count,1),4));
-}
-const emptyMatrix=context.activityDots(0,0,12,[venue(1,0,0,12)]);
-assert.ok(!emptyMatrix.includes('data-state="formal"')&&!emptyMatrix.includes('data-state="reserve"'));
-const unsafe=venue(2);unsafe.name='<img src=x onerror=alert(1)>';unsafe.waiting_count=3;
-const matrixCalendar=context.activityCalendarGrid([{date:'2026-12-02',registration_count:6,formal_count:2,substitute_count:1,waiting_count:3,capacity:8,session_count:2,venue_count:1,venues:[unsafe]}],'2026-12');
-assert.ok(matrixCalendar.includes('候补 3'));
-assert.ok(matrixCalendar.includes('未报名名额 5'));
-assert.ok(matrixCalendar.includes('&lt;img'));
-assert.ok(!matrixCalendar.includes('<img src=x'));
-assert.ok(/aria-label="[^"\n]*正式 2，替补 1，未报名名额 5，候补 3/.test(matrixCalendar));
+const single=context.activitySeatModel({seat_blocks:[block(1,1,0,1,0)]});
+const oneSVG=context.activitySeatSVG(single,120,'single');
+const oneHeight=Number(oneSVG.match(/height="([0-9.]+)"/)[1]);
+assert.ok(oneHeight<5,'few seats must stay next to the baseline, not stretch vertically');
+assert.equal(context.activitySeatModel({seat_blocks:[]}).total,0);
+assert.equal(context.activitySeatModel({capacity:144,formal_count:3}).total,0,'unknown quota split must not invent seats');
+const over=context.activitySeatModel({seat_blocks:[block(1,10,1,8,4)]});
+assert.equal(over.total,12);assert.equal(over.booked,9);assert.equal(over.overflow,2);
+const many=context.activitySeatModel({seat_blocks:Array.from({length:40},(_,i)=>block(i,3,1,8,4))});
+assert.equal(many.total,480);assert.equal(many.booked,160);
+assert.ok(context.activitySeatSVG(many,120,'many').length<80000,'drawing complexity follows sessions, not one DOM node per seat');
+const unsafe=block(1,1,0);unsafe.venue_name='<img src=x onerror=alert(1)>';
+const escape=context.activitySeatMatrix({seat_blocks:[unsafe]},'2026-12-02');
+assert.ok(!escape.includes('<img src=x'));assert.ok(escape.includes('&lt;img'));
+const grid=context.activityCalendarGrid([{date:'2026-12-02',registration_count:11,formal_count:8,substitute_count:3,capacity:24,session_count:2,venue_count:1,...day}],'2026-12');
+assert.ok(grid.includes('data-capacity="24"'));
+assert.ok(grid.includes('data-booked="11"'));
+assert.ok(grid.includes('calendar-seat-footer'));
+assert.ok(!grid.includes('gs-capacity-matrix'));
 
 for(const name of ['index','member','register','platform','guide','guide-admin','enroll']) {
   const html=fs.readFileSync(path.join(root,'app/static',name+'.html'),'utf8');

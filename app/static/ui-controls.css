@@ -231,40 +231,28 @@ input[type=file]:hover::file-selector-button {background:var(--gs-hover)}
 .visual-calendar .calendar-enrollment strong {font-size:26px;line-height:1;font-weight:550;letter-spacing:-.04em}
 .visual-calendar .calendar-enrollment>span {font-size:11px}
 .visual-calendar .calendar-day.is-empty .calendar-enrollment strong {color:var(--gs-muted);font-weight:400}
-/* Capacity miniature: a frosted base, venue tint bands, then six fine square rows. */
-.gs-capacity-matrix {
-  --matrix-teal:color-mix(in srgb,var(--gs-accent) 20%,#438f80);
-  --matrix-violet:color-mix(in srgb,var(--gs-accent) 35%,#8b789f);
-  display:flex;gap:4px;width:100%;min-width:0;height:42px;margin:1px 0 0;padding:3px;
-  border-radius:7px;background:linear-gradient(180deg,var(--gs-glaze),transparent),var(--gs-inset);
-  box-shadow:inset 0 1px 0 var(--gs-light);overflow:hidden;
+/* A seat belongs to the calendar card itself: no backing, frame or reserve outline.
+ * Hue encodes quota type. Opacity encodes occupied versus unoccupied seats. */
+.calendar-seat-footer {
+  --seat-formal:var(--gs-accent);
+  --seat-reserve:color-mix(in srgb,var(--gs-warning) 86%,var(--gs-accent));
+  --seat-transition:color-mix(in srgb,var(--seat-formal) 50%,var(--seat-reserve));
+  display:block;min-width:0;width:100%;margin-top:auto;
 }
-[data-theme=dark] .gs-capacity-matrix {
-  --matrix-teal:color-mix(in srgb,var(--gs-accent) 20%,#80bba9);
-  --matrix-violet:color-mix(in srgb,var(--gs-accent) 35%,#b8a2ce);
-}
-.gs-matrix-zone {
-  --matrix-ink:var(--gs-accent);
-  display:grid;grid-template-columns:repeat(var(--matrix-columns),minmax(0,1fr));grid-template-rows:repeat(6,3px);
-  gap:2px;align-content:center;justify-items:center;flex:1;min-width:0;padding:3px 1px;border-radius:4px;transform:scaleY(-1);
-  background:linear-gradient(180deg,color-mix(in srgb,var(--matrix-ink) 13%,transparent),color-mix(in srgb,var(--matrix-ink) 3%,transparent));
-}
-.gs-matrix-zone[data-tone="1"] {--matrix-ink:var(--matrix-teal)}
-.gs-matrix-zone[data-tone="2"] {--matrix-ink:var(--gs-warning)}
-.gs-matrix-zone[data-tone="3"] {--matrix-ink:var(--matrix-violet)}
-.gs-matrix-zone[data-tone="other"] {--matrix-ink:var(--gs-muted)}
-.gs-matrix-dot {display:block;width:100%;max-width:3px;height:auto;aspect-ratio:1;align-self:center;border-radius:.7px;background:color-mix(in srgb,var(--matrix-ink) 14%,transparent)}
-.gs-matrix-dot[data-state="formal"] {background:color-mix(in srgb,var(--matrix-ink) 88%,transparent);box-shadow:0 .5px .5px color-mix(in srgb,var(--matrix-ink) 13%,transparent)}
-.gs-matrix-dot[data-state="reserve"] {background:color-mix(in srgb,var(--matrix-ink) 26%,transparent);box-shadow:inset 0 0 0 .65px color-mix(in srgb,var(--matrix-ink) 62%,transparent)}
-.calendar-legend .matrix-key {display:inline-block;width:7px;height:7px;border-radius:1.5px;background:var(--gs-accent)}
-.calendar-legend .matrix-key.reserve {background:color-mix(in srgb,var(--gs-accent) 22%,transparent);box-shadow:inset 0 0 0 1px var(--gs-accent)}
-.calendar-legend .matrix-key.vacant {background:color-mix(in srgb,var(--gs-accent) 15%,transparent)}
+.gs-seat-matrix {display:block;width:100%;min-width:0;max-height:96px;overflow-x:hidden;overflow-y:auto;padding:0;margin:0;background:none;border:0;box-shadow:none;border-radius:0;scrollbar-width:thin}
+.gs-seat-matrix.is-empty {height:0;min-height:0}
+.gs-seat-svg {display:block;max-width:100%;overflow:visible}
+.gs-seat-range.booked {opacity:1}
+.gs-seat-range.vacant {opacity:.16}
+[data-theme=dark] .gs-seat-range.vacant {opacity:.18}
+.calendar-legend .matrix-key {display:inline-block;width:7px;height:7px;border-radius:1px;background:var(--gs-accent);box-shadow:none}
+.calendar-legend .matrix-key.reserve {background:color-mix(in srgb,var(--gs-warning) 86%,var(--gs-accent))}
 .matrix-key-caption {color:var(--gs-muted)}
 @media(forced-colors:active) {
-  .gs-matrix-dot[data-state="formal"] {background:CanvasText}
-  .gs-matrix-dot[data-state="reserve"] {background:Canvas;border:1px solid CanvasText}
+  .gs-seat-range {fill:CanvasText}
+  .gs-seat-range.vacant {opacity:.2}
 }
-.visual-calendar .calendar-counts {gap:10px;margin-top:auto;padding-top:8px;border-top:1px solid var(--gs-line);font-size:12px;font-weight:500;line-height:1.4;flex-wrap:wrap}
+.visual-calendar .calendar-counts {display:flex;gap:10px;margin-top:0;padding-top:8px;border-top:1px solid var(--gs-line);font-size:12px;font-weight:500;line-height:1.4;flex-wrap:wrap}
 .visual-calendar .calendar-counts small {font-size:10px;font-weight:400;margin-left:3px}
 .visual-calendar .calendar-holiday-label,.visual-calendar .calendar-waiting,.visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {font-size:10px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}
 .visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {padding:4px 5px;border-radius:5px;background:var(--gs-soft)}
@@ -316,9 +304,6 @@ input[type=file]:hover::file-selector-button {background:var(--gs-hover)}
   .visual-calendar .calendar-event-mark {font-size:7px;margin-left:0}
   .visual-calendar .calendar-enrollment {gap:2px;min-height:24px;margin:2px 0 0}
   .visual-calendar .calendar-enrollment strong {font-size:20px}.visual-calendar .calendar-enrollment>span {font-size:10px}
-  .gs-capacity-matrix {height:44px;gap:1px;padding:2px 1px;border-radius:4px}
-  .gs-matrix-zone {gap:1px;grid-template-columns:repeat(calc(var(--matrix-columns) / 2),minmax(0,1fr));grid-template-rows:repeat(12,2px);padding:3px 0;border-radius:2px}
-  .gs-matrix-dot {max-width:2px;height:auto;border-radius:.5px}
   .visual-calendar .calendar-counts {gap:3px 6px;font-size:10px;padding-top:6px}
   .visual-calendar .calendar-counts small {font-size:9px;margin-left:1px}
   .visual-calendar .calendar-holiday-label,.visual-calendar .calendar-waiting,.visual-calendar .calendar-event-title,.visual-calendar .calendar-occupation {font-size:9px}
@@ -344,15 +329,8 @@ input[type=file]:hover::file-selector-button {background:var(--gs-hover)}
 @media(prefers-reduced-motion:reduce) {.shell,.sidebar,.visual-calendar .calendar-day,details.gs-disclosure>summary.gs-disclosure-trigger::after,.robot-disclosure-label::after,.drawer-close::after{transition:none}}
 @media(prefers-reduced-transparency:reduce) {.panel,.metric,.member-card,.card,.sidebar,.topbar,.bot-drawer-shell,dialog,.gs-dashboard-context {background:var(--gs-solid);backdrop-filter:none}}
 
-/* The date card, not the viewport, determines miniature density. A collapsed
- * sidebar and tablet width can produce the same available card space. */
-@container (max-width:110px) {
-  .gs-capacity-matrix {height:44px;gap:2px;padding:2px;border-radius:5px}
-  .gs-matrix-zone {gap:1px;grid-template-columns:repeat(calc(var(--matrix-columns) / 2),minmax(0,1fr));grid-template-rows:repeat(12,2px);padding:3px 0;border-radius:2px}
-  .gs-matrix-dot {max-width:2px;height:auto;border-radius:.5px}
-}
+/* Keep narrow-card enrollment totals on one line. */
 @container (max-width:60px) {
-  .gs-capacity-matrix {gap:1px;padding:2px 1px}
   .calendar-enrollment>span {display:none}
   .visual-calendar .calendar-day .calendar-enrollment strong {font-size:min(18px,calc(150cqi / var(--count-digits,1)));white-space:nowrap;overflow-wrap:normal;word-break:normal;flex:none}
   .calendar-holiday-label {display:none}
