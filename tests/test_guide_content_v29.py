@@ -3,10 +3,16 @@ import ast
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / 'app' / 'static'
+# Public manuals may load only these local presentation assets, plus guide PNGs.
+GUIDE_ASSETS = {
+    'guide.css', 'guide.js', 'club-paths.js', 'icons.js', 'frost.css',
+    'frost-member.css', 'frost.js', 'favicon.svg', 'ui-controls.css', 'ui-controls.js',
+}
 
 
 class GuideDocument(HTMLParser):
@@ -53,13 +59,18 @@ def test_guide_routes_and_anchors_are_complete_without_javascript():
     assert all(link[1:] in page.ids for link in page.links if link.startswith('#'))
     assert page.viewports == ['width=device-width, initial-scale=1']
     assert not any('user-scalable=no' in value or 'maximum-scale=1' in value for value in page.viewports)
-    assert all(resource.startswith(('/static/guide.', '/static/guide-images/', '/static/club-paths.js?')) for resource in page.resources)
     for filename in ('guide.html', 'guide-admin.html'):
         guide = GuideDocument((STATIC / filename).read_text(encoding='utf-8'))
         for resource in guide.resources:
-            if resource.startswith('/static/guide-images/'):
-                asset = STATIC / resource.removeprefix('/static/')
-                assert asset.is_file() and asset.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+            parsed = urlsplit(resource)
+            assert not parsed.scheme and not parsed.netloc and parsed.path.startswith('/static/')
+            name = parsed.path.removeprefix('/static/')
+            guide_image = name.startswith('guide-images/') and name.endswith('.png')
+            assert name in GUIDE_ASSETS or guide_image, f'unapproved guide resource: {resource}'
+            asset = (STATIC / name).resolve()
+            assert asset.is_relative_to(STATIC.resolve()) and asset.is_file()
+            if guide_image:
+                assert asset.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
 
 
 def test_guide_competition_names_match_available_generators():
@@ -82,7 +93,12 @@ def test_guide_competition_names_match_available_generators():
 def test_public_guide_does_not_fetch_private_records_or_include_deployment_credentials():
     html = (STATIC / 'guide.html').read_text(encoding='utf-8')
     admin = (STATIC / 'guide-admin.html').read_text(encoding='utf-8')
-    script = (STATIC / 'guide.js').read_text(encoding='utf-8')
+    # Theme/icon/control adapters must be as static as the guide's own script.
+    scripts = {urlsplit(resource).path for text in (html, admin)
+               for resource in GuideDocument(text).resources
+               if urlsplit(resource).path.endswith('.js')}
+    script = '\n'.join((STATIC / resource.removeprefix('/static/')).read_text(encoding='utf-8')
+                       for resource in sorted(scripts))
     # This shareable document must remain static even if opened by an admin with cookies.
     assert not re.search(r'\b(fetch|XMLHttpRequest|WebSocket|EventSource)\b', script)
     assert '/api/' not in html + admin + script
